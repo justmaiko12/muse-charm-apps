@@ -31,9 +31,9 @@ From the same calibration screenshot: inset frames at 60px and 80px are fully vi
 
 ## Release calibration gate
 
-Every app lives in `apps/<name>/index.html`. The check loads the starter and every HTML entry under `apps/`. Link `kit/charm-kit.css` and `kit/charm-scale.js`, or embed each canonical file verbatim in its own style or script element. Keep every view inside one centered `body > .charm-stage > .charm-clip`. The clip must fill the stage and retain its rounded mask.
+Every app lives in `apps/<name>/index.html`. The check loads the starter and every HTML entry under `apps/`. Link `kit/charm-kit.css` and `kit/charm-scale.js`, or embed each canonical file verbatim in its own style or script element. Keep every view inside one centered `body > .charm-stage > .charm-clip`. The centered clip must fill the visible 480 x 480 host window after the stage transform and retain its 144px rounded mask. Sizing the clip to the entire enlarged stage puts content outside the screen.
 
-The gate measures the active root factor and rendered stage at host scale 0.49, through viewport resize (including both clamp limits), and at scale 1 with `?comp=2.04`. It checks computed geometry after app styles and scripts have run. Use a semantic header or `.charm-header` for headers. Content starts at y=72 with symmetric 88px insets. General content stays inside the 48px safe box; only the middle band permits full width. Keep the top-center camera band clear.
+The gate measures the active root factor and rendered stage at host scale 0.49, through viewport resize (including both clamp limits), and at scale 1 with `?comp=2.04`. A separate mobile Chromium launch fits a 480px host page to the 233-point screen at DPR 2. The embedded entry receives the native host scale (233/480, about 0.49) before its first script. Its URL has no hash or query. The gate checks the mounted target and painted geometry against the host mask after fonts and layout settle. Use a semantic header or `.charm-header` for headers. Content starts at y=72 with symmetric 88px insets. General content stays inside the 48px safe box; only the middle band permits full width. Keep the top-center camera band clear.
 
 ### Pinned stage geometry
 

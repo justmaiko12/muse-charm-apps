@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-target="charm">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -145,7 +145,12 @@ body {
 .charm-clip {
   position: absolute;
   inset: 0;
-  border-radius: var(--radius);
+  /* Keep the mask fixed to the host while text and controls stay compensated. */
+  width: calc(var(--stage) / var(--charm-comp));
+  height: calc(var(--stage) / var(--charm-comp));
+  margin: auto;
+  container-type: inline-size;
+  border-radius: calc(var(--radius) / var(--charm-comp));
   overflow: hidden;
   background: var(--bg);
   display: flex;
@@ -154,17 +159,17 @@ body {
 
 /* General safe area (demo-repo box). Use for non-header content. */
 .charm-safe {
-  padding-left: var(--inset-safe);
-  padding-right: var(--inset-safe);
+  padding-left: calc(var(--inset-safe) / var(--charm-comp));
+  padding-right: calc(var(--inset-safe) / var(--charm-comp));
 }
 
 /* Header block: uses the PHOTO-CALIBRATED insets. Content placed with
    the demo 48px box (or even 56px) clips in the top corners on the
    real device — do not "simplify" this back. */
 .charm-header {
-  padding-top: var(--header-top);
-  padding-left: var(--inset-header-x);
-  padding-right: var(--inset-header-x);
+  padding-top: calc(var(--header-top) / var(--charm-comp));
+  padding-left: calc(var(--inset-header-x) / var(--charm-comp));
+  padding-right: calc(var(--inset-header-x) / var(--charm-comp));
 }
 
 /* ---- type roles: the only text sizes an app should use ---- */
@@ -268,7 +273,7 @@ body {
   }
   .charm-clip {
     position: absolute; inset: 0;
-    border-radius: var(--radius);
+    border-radius: calc(var(--radius) / var(--charm-comp));
     overflow: hidden; background: var(--bg);
   }
 
@@ -286,9 +291,9 @@ body {
   /* ---- header: small date left, refresh right, hero centered ---- */
   .hdr {
     position: absolute;
-    top: var(--header-top);
-    left: var(--inset-header-x);
-    right: var(--inset-header-x);
+    top: calc(var(--header-top) / var(--charm-comp));
+    left: calc(var(--inset-header-x) / var(--charm-comp));
+    right: calc(var(--inset-header-x) / var(--charm-comp));
     height: 100px;
     text-align: center;
   }
@@ -319,8 +324,8 @@ body {
   /* ---- rows: two per page, inside the full-width band ---- */
   .list {
     position: absolute;
-    top: 196px; height: 140px;
-    left: var(--inset-safe); right: var(--inset-safe);
+    top: calc(196px / var(--charm-comp)); height: calc(140px / var(--charm-comp));
+    left: calc(var(--inset-safe) / var(--charm-comp)); right: calc(var(--inset-safe) / var(--charm-comp));
     display: flex; flex-direction: column; gap: 12px;
   }
   .row {
@@ -342,7 +347,7 @@ body {
   .row-main { flex: 1; min-width: 0; }
   .row-title {
     font-size: 22px; font-weight: 600; line-height: 26px; color: var(--fg);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    white-space: normal; overflow-wrap: anywhere;
   }
   .row.done .row-title { color: var(--muted); }
   .row-sub { display: flex; align-items: center; gap: 10px; margin-top: 3px; }
@@ -364,8 +369,8 @@ body {
 
   /* ---- bottom slot: pager, or the Undo pill ---- */
   .bottom {
-    position: absolute; top: 356px; height: 48px;
-    left: var(--inset-header-x); right: var(--inset-header-x);
+    position: absolute; bottom: calc(var(--inset-safe) / var(--charm-comp)); height: 48px;
+    left: calc(var(--inset-header-x) / var(--charm-comp)); right: calc(var(--inset-header-x) / var(--charm-comp));
     display: flex; justify-content: center; align-items: center; gap: 20px;
   }
   .icon-btn.ghost { visibility: hidden; }
@@ -421,6 +426,27 @@ body {
 
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+  /* A compensated screen has room for one readable row at a time. */
+  #compactCount { display: none; }
+  @container (max-width: 390px) {
+    .hdr { display: grid; grid-template-columns: 1fr auto; align-items: center; height: auto; }
+    .hdr-row { display: contents; }
+    .date-line { grid-area: 1 / 1; }
+    .hdr .icon-btn { grid-area: 1 / 2 / 3; }
+    .hero-row { display: none; }
+    .hdr .sample-badge { grid-area: 2 / 1; margin: 0; padding: 0; border: 0; text-align: left; }
+    #compactCount { display: inline; }
+    .list { overflow-y: auto; max-height: calc(236px / var(--charm-comp) - 52px); }
+    .row { height: auto; min-height: 48px; padding: 2px; gap: 3px; }
+    .row-title { white-space: normal; overflow: visible; line-height: 1.15; }
+    .row-sub { flex-wrap: wrap; }
+    .dots { flex-wrap: wrap; }
+    .steps-btn { padding: 0 4px; }
+    .detail { padding: 34px 24px 24px; }
+    .detail-list { overflow: auto; }
+  }
+
 </style>
 </head>
 <body>
@@ -439,7 +465,7 @@ body {
         <span class="t-value count-of">of</span>
         <span class="t-hero" id="totalCount">0</span>
       </div>
-      <span class="sample-badge">SAMPLE DATA</span>
+      <span class="sample-badge">Sample<span id="compactCount"></span></span>
     </header>
 
     <main class="list" id="list"></main>
@@ -646,6 +672,7 @@ function render() {
   const done = items.filter((i) => i.checked).length;
   $("doneCount").textContent = String(done);
   $("totalCount").textContent = String(total);
+  $("compactCount").textContent = " " + done + "/" + total;
 
   const list = $("list");
   list.textContent = "";

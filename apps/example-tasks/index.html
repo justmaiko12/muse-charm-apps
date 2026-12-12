@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-target="charm">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -72,6 +72,15 @@
   .view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .view-body { flex: 1; overflow: auto; margin-bottom: var(--inset-safe); }
   .done-list { flex: 1; display: flex; flex-direction: column; gap: 12px; padding-top: 16px; }
+
+  @container (max-width: 390px) {
+    .view { overflow-y: auto; margin-bottom: calc(var(--inset-safe) / var(--charm-comp)); }
+    .view-body { overflow: visible; flex: none; }
+    .header-row, .quick-add { flex-wrap: wrap; }
+    .quick-add input { width: 100%; min-width: 0; }
+    .task-row { padding: 4px; gap: 4px; }
+    .task-text { overflow-wrap: anywhere; }
+  }
 </style>
 </head>
 <body>

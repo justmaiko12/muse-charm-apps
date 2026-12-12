@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Today launch regression</title>
+  <link rel="stylesheet" href="../../kit/charm-kit.css">
+</head>
+<body>
+<script>
+  // Reproduce the dual-target launch decision with sample content.
+  const hashTarget = new URLSearchParams(location.hash.slice(1)).get('hatch_target');
+  if (hashTarget === 'charm') {
+    document.documentElement.dataset.target = 'charm';
+    document.body.innerHTML = '<div class="charm-stage"><div class="charm-clip" data-view="charm">' +
+      '<header class="charm-header">Today</header><main class="charm-safe">No events</main></div></div>';
+    const scale = document.createElement('script');
+    scale.src = '../../kit/charm-scale.js';
+    document.head.append(scale);
+  } else {
+    document.body.innerHTML = '<main data-view="phone"><header>Today</header><p>No events</p></main>';
+  }
+</script>
+</body>
+</html>
