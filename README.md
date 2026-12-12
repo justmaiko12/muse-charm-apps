@@ -117,45 +117,61 @@ first (red), then today's timed tasks by time, then untimed, then future;
 tap a row to check it off; quick-add with an optional time; a Done view
 to un-check; prev/next paging with page dots and swipe.
 
-## Use the habit checker
+## Use the habit checker (v2)
 
 `apps/flow-state-habit-checker/index.html` is one file with no includes:
 the kit's geometry is copied into it, and `tools/check.py` fails if the
 copy ever drifts from `kit/charm-kit.css`.
 
+Status: merged on 2026-12-12 at Michael's go-ahead. It has not been
+photo-checked on a physical Charm yet; the screen positions below are
+measured in a browser at the kit's device numbers.
+
 What it shows:
 
-- A centered hero count, **"7 of 25"**, with **"18 left"** under it in
-  Flow State lime. The header sits at the photo-calibrated top (y 72)
-  and side inset (88px), symmetric about x = 240, clear of the camera
-  band.
+- **Centered done and left counts.** A hero **"7 of 25"** (done of
+  total), with **"18 left"** under it in Flow State lime. Both lines are
+  centered on x = 240, at the photo-calibrated header top (y 72) and
+  side inset (88px), clear of the camera cutout (x 176-304, y 0-64).
 - Two large rows per page (open first, then done, A to Z) inside the
   full-width band y 144-336. Tap a row to check it off; tap a done row
   to un-check it. Swipe or use the arrow buttons to page.
 - A 5-second **Undo** pill at the bottom after every tap.
-- An icon-only refresh button (an SVG circular arrow, no text).
-- No add row, no "Updated" line, no media. Flow State routine records
-  carry no video, so the app never shows a player or placeholder.
+- **Icon-only refresh:** a 48px SVG circular-arrow button with no text.
+- No add row and no "Updated" line.
 
 Data: it reads `GET /habits/status` and `GET /routines/status` and writes
 `POST /habits/{id}/checkoff` or `POST /routines/{id}/checkoff` with
 `{ checked, date }` and a UUID `Idempotency-Key`. A habit check-off writes
 the same completion record the Flow State tracker reads.
 
-Colors: those payloads carry no color field (each record has `id`, `name`,
-`checked`, `streak`, `is_archived`). So the app uses Flow State's own
-palette: background `#070707`, text `#fafafa`, lime accent `#E5FF38`. A
-row shows its own color only if a future API response includes a valid
-hex `color`.
+Colors: the habits and routines payloads carry no color field (each
+record has `id`, `name`, `checked`, `streak`, `is_archived`). This copy
+therefore has **no coded per-routine colors**: every row uses Flow
+State's own palette (background `#070707`, text `#fafafa`, lime accent
+`#E5FF38`). A row shows its own color only if a future API response
+includes a valid hex `color`.
 
-Connection: the external API is meant for server-to-server calls and
-sends no CORS headers, so a plain browser fetch from a page is blocked.
-Give the app a `request(method, path, body, headers)` function that
-returns `{ status, data }`, either in the CONFIG block at the top of the
-script or as `window.CHARM_FLOWSTATE_CONFIG = { request }` set before
-it. A pasted `FLOWSTATE_API_KEY` works only where the runtime allows the
-cross-origin call. With neither, it runs in a clearly labeled DEMO mode
-and saves nothing.
+Routine player: this copy has **none**. The external API sends no routine
+steps or media, so checking a routine off is the only routine action, and
+the app shows no play button or media placeholder.
+
+### Data note: repo copy vs. the Muse Space
+
+- **This standalone repo copy calls the Flow State API directly** from
+  the page (`fetch` to `https://flowstate.shluv.com/api/external` with a
+  Bearer key in the CONFIG block).
+- **Flow State's API currently sends no CORS headers** (it is built for
+  server-to-server calls), so a browser blocks that direct call from any
+  other origin. The copy works only where the runtime allows the
+  cross-origin request, or when it is handed a `request(method, path,
+  body, headers)` function that returns `{ status, data }` (CONFIG block,
+  or `window.CHARM_FLOWSTATE_CONFIG = { request }` set before the script).
+- **The Muse Space build uses Muse's server-side actions** for the same
+  data, so no key sits in the page and CORS does not apply. That build is
+  kept separately from this repo and may differ from it.
+- With no key and no `request` function, the copy runs in a clearly
+  labeled DEMO mode and saves nothing.
 
 Add `?debug=1` to draw the device guides (safe box, header box, camera
 band, the x = 240 center line) and log any kit-rule break to the console.
