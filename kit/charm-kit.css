@@ -12,6 +12,13 @@
  * values are encoded below (--inset-header-x: 88px, --header-top: 72px).
  * Trust the device over the preview.
  *
+ * SCALE: the Charm host also fit-scales the whole page by
+ * visualViewport.scale (~0.49 measured), so CSS pixels render at
+ * about half size. kit/charm-scale.js reads the host scale at runtime
+ * and maintains the single --charm-comp variable below; .charm-stage
+ * applies it as one root transform. See
+ * docs/CHARM-REAL-DIMENSIONS.md for the measurements and rules.
+ *
  * Hard rules (statically enforced by tools/check.py):
  *   labels >= 13px, body >= 17px, titles >= 17px (21px in this kit),
  *   values/counts >= 28px, hero >= 48px. Tap targets >= 48px.
@@ -48,7 +55,12 @@
   /* ---- touch ---- */
   --tap-min: 48px;
 
-  /* ---- colors (true black, Flow State style) ---- */
+  /* ---- scale compensation (maintained by kit/charm-scale.js) ----
+     1 on a desktop browser; ~2.04 on the measured Charm. Applied as
+     the .charm-stage transform so every size compensates together. */
+  --charm-comp: 1;
+
+  /* ---- colors (true black) ---- */
   --bg: #000000;
   --surface: #101014;
   --surface-2: #17171d;
@@ -74,13 +86,18 @@ body {
   font-size: var(--font-body);
 }
 
-/* Fixed 480x480 stage, centered. Hosts may scale it with a transform
-   to fit smaller windows; never let it reflow. */
+/* Fixed 480x480 stage, centered. The transform is the scale
+   compensation: kit/charm-scale.js keeps --charm-comp at
+   clamp(1 / visualViewport.scale, 1, 2.2), and the host's own
+   fit-scale cancels it on the device, so the design renders at its
+   intended size. Never let the stage reflow. */
 .charm-stage {
   position: relative;
   width: var(--stage);
   height: var(--stage);
   flex: none;
+  transform: scale(var(--charm-comp, 1));
+  transform-origin: 50% 50%;
 }
 
 /* The visible screen: squircle clip, true-black background. */
