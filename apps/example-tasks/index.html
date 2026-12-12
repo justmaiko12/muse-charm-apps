@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Example Tasks — Muse Charm</title>
+<!--
+  Example Tasks: a starter Muse Charm app built on the kit in ../../kit/.
+
+  It runs entirely on clearly-labeled SAMPLE data (every title starts
+  with "Sample —" and a SAMPLE badge is on screen) so anyone can fork
+  this repo and try the layout instantly. To make it yours, replace
+  the data adapter at the bottom of app.js with your own source —
+  the UI never talks to the network directly.
+
+  Layout comes from the kit: charm-kit.css (calibrated geometry and
+  type roles), charm-scale.js (runtime scale compensation — see
+  docs/CHARM-REAL-DIMENSIONS.md), charm-kit.js (runtime layout guard).
+-->
+<link rel="stylesheet" href="../../kit/charm-kit.css">
+<style>
+  .charm-header { text-align: center; }
+  .header-row {
+    display: flex; align-items: flex-start; justify-content: space-between;
+  }
+  .date-line { text-align: left; padding-top: 10px; }
+  .hero-left { line-height: 1; }
+  .hero-word { color: var(--muted); margin-top: 2px; }
+  .progress-wrap { margin-top: 14px; }
+  .progress-line { margin-top: 8px; }
+  .sample-badge {
+    display: inline-block; margin-top: 10px; padding: 3px 12px;
+    border: 1px solid var(--danger); color: var(--danger);
+    border-radius: 999px; font-weight: 700;
+  }
+  .task-list {
+    flex: 1; display: flex; flex-direction: column; gap: 12px;
+    padding-top: 16px; padding-bottom: 8px;
+  }
+  .task-row {
+    display: flex; align-items: center; gap: 14px; width: 100%;
+    min-height: 84px; padding: 12px 18px; text-align: left;
+    border-radius: 20px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); cursor: pointer;
+    font: inherit;
+  }
+  .task-row .check {
+    width: 44px; height: 44px; flex: none; border-radius: 50%;
+    border: 2px solid var(--muted); display: grid; place-items: center;
+    font-size: var(--font-value); color: var(--accent-text);
+  }
+  .task-row.done .check { background: var(--accent); border-color: var(--accent); }
+  .task-row.done .t-title { color: var(--muted); text-decoration: line-through; }
+  .task-row.overdue .task-date { color: var(--danger); }
+  .task-text { flex: 1; min-width: 0; }
+  .empty-note { padding: 24px 8px; text-align: center; color: var(--muted); }
+  .pager {
+    display: flex; align-items: center; justify-content: center; gap: 20px;
+    padding: 6px 0 2px;
+  }
+  .page-dots { display: flex; gap: 8px; }
+  .page-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--border); }
+  .page-dot.on { background: var(--accent); }
+  .quick-add { display: flex; gap: 10px; padding-top: 10px; }
+  .quick-add input {
+    flex: 1; min-width: 0; height: 48px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); padding: 0 18px; font-size: var(--font-body);
+  }
+  .quick-add input[type="time"] { flex: none; width: 128px; }
+  .view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .done-list { flex: 1; display: flex; flex-direction: column; gap: 12px; padding-top: 16px; }
+</style>
+</head>
+<body>
+<div class="charm-stage">
+  <div class="charm-clip">
+
+    <div class="view" id="view-main">
+      <header class="charm-header">
+        <div class="header-row">
+          <div class="t-label date-line" id="dateLine">Today</div>
+          <button class="charm-icon-btn" id="refreshBtn" type="button" aria-label="Refresh">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.49-6.01L20.5 8.5"/><path d="M20.5 3.5v5h-5"/></svg>
+          </button>
+        </div>
+        <div class="t-hero hero-left" id="leftCount">0</div>
+        <div class="t-value hero-word">left today</div>
+        <div class="progress-wrap">
+          <div class="charm-progress"><div id="progressFill" style="width:0%"></div></div>
+          <div class="t-label progress-line" id="progressLine">0 of 0 done</div>
+        </div>
+        <div class="t-label sample-badge" id="demoBadge">SAMPLE DATA</div>
+      </header>
+
+      <main class="charm-safe task-list" id="taskList"></main>
+
+      <div class="pager charm-safe">
+        <button class="charm-icon-btn" id="prevBtn" type="button" aria-label="Previous page">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="page-dots" id="pageDots"></div>
+        <button class="charm-icon-btn" id="nextBtn" type="button" aria-label="Next page">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+
+      <form class="quick-add charm-safe" id="quickAdd">
+        <input id="qaTitle" type="text" placeholder="Add a task…" autocomplete="off">
+        <input id="qaTime" type="time" aria-label="Time (optional)">
+        <button class="charm-btn accent" type="submit">Add</button>
+      </form>
+      <div class="charm-safe" style="padding-top:10px; padding-bottom:14px; text-align:center">
+        <button class="charm-btn" id="doneBtn" type="button">Done today</button>
+      </div>
+    </div>
+
+    <div class="view" id="view-done" style="display:none">
+      <header class="charm-header" style="text-align:left">
+        <div class="t-title">Done today</div>
+        <div class="t-label" style="margin-top:6px">Tap a task to un-check it.</div>
+      </header>
+      <main class="charm-safe done-list" id="doneList"></main>
+      <div class="charm-safe" style="padding-bottom:14px; text-align:center">
+        <button class="charm-btn" id="backBtn" type="button">Back</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+<script src="../../kit/charm-scale.js"></script>
+<script src="../../kit/charm-kit.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
