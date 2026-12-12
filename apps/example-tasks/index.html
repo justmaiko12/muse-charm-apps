@@ -57,7 +57,7 @@
   .empty-note { padding: 24px 8px; text-align: center; color: var(--muted); }
   .pager {
     display: flex; align-items: center; justify-content: center; gap: 20px;
-    padding: 6px 0 2px;
+    padding-block: 6px 2px;
   }
   .page-dots { display: flex; gap: 8px; }
   .page-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--border); }
@@ -70,6 +70,7 @@
   }
   .quick-add input[type="time"] { flex: none; width: 128px; }
   .view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .view-body { flex: 1; overflow: auto; margin-bottom: var(--inset-safe); }
   .done-list { flex: 1; display: flex; flex-direction: column; gap: 12px; padding-top: 16px; }
 </style>
 </head>
@@ -94,25 +95,27 @@
         <div class="t-label sample-badge" id="demoBadge">SAMPLE DATA</div>
       </header>
 
-      <main class="charm-safe task-list" id="taskList"></main>
+      <div class="view-body">
+        <main class="charm-safe task-list" id="taskList"></main>
 
-      <div class="pager charm-safe">
-        <button class="charm-icon-btn" id="prevBtn" type="button" aria-label="Previous page">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-        </button>
-        <div class="page-dots" id="pageDots"></div>
-        <button class="charm-icon-btn" id="nextBtn" type="button" aria-label="Next page">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
-        </button>
-      </div>
+        <div class="pager charm-safe">
+          <button class="charm-icon-btn" id="prevBtn" type="button" aria-label="Previous page">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <div class="page-dots" id="pageDots"></div>
+          <button class="charm-icon-btn" id="nextBtn" type="button" aria-label="Next page">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
 
-      <form class="quick-add charm-safe" id="quickAdd">
-        <input id="qaTitle" type="text" placeholder="Add a task…" autocomplete="off">
-        <input id="qaTime" type="time" aria-label="Time (optional)">
-        <button class="charm-btn accent" type="submit">Add</button>
-      </form>
-      <div class="charm-safe" style="padding-top:10px; padding-bottom:14px; text-align:center">
-        <button class="charm-btn" id="doneBtn" type="button">Done today</button>
+        <form class="quick-add charm-safe" id="quickAdd">
+          <input id="qaTitle" type="text" placeholder="Add a task…" autocomplete="off">
+          <input id="qaTime" type="time" aria-label="Time (optional)">
+          <button class="charm-btn accent" type="submit">Add</button>
+        </form>
+        <div class="charm-safe" style="padding-top:10px; padding-bottom:14px; text-align:center">
+          <button class="charm-btn" id="doneBtn" type="button">Done today</button>
+        </div>
       </div>
     </div>
 
@@ -121,9 +124,11 @@
         <div class="t-title">Done today</div>
         <div class="t-label" style="margin-top:6px">Tap a task to un-check it.</div>
       </header>
-      <main class="charm-safe done-list" id="doneList"></main>
-      <div class="charm-safe" style="padding-bottom:14px; text-align:center">
-        <button class="charm-btn" id="backBtn" type="button">Back</button>
+      <div class="view-body">
+        <main class="charm-safe done-list" id="doneList"></main>
+        <div class="charm-safe" style="padding-bottom:14px; text-align:center">
+          <button class="charm-btn" id="backBtn" type="button">Back</button>
+        </div>
       </div>
     </div>
 

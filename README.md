@@ -1,14 +1,20 @@
 # muse-charm-apps
 
 A starter kit for building apps for the **Muse Charm** — the small,
-square, wearable Muse device — as plain, shareable web code. No build
-step, no dependencies: open the HTML and it runs.
+square, wearable Muse device — as plain, shareable web code. Open the HTML directly to run an app. The release check uses Python and Chromium.
 
 **Fork this repo and build your own Charm app.** Everything here is
 generic starter code: a layout kit with the device's real, measured
 screen rules baked in, a scale-compensation module, a calibration
 screen you can run on your own device, and two small example apps
 running on clearly-labeled sample data.
+
+## RULES
+
+1. Load **`kit/charm-scale.js` and `kit/charm-kit.css` in every app**. A single-file app must inline both canonical files. Put all app UI inside one `body > .charm-stage > .charm-clip`. Keep the header at y=72 with 88px on each side.
+2. Open every view with **`?comp=2.04`**, including the longest titles, lists and controls. Window-size scaling alone leaves text at half size and headers clipped on a physical Charm. A 480×480 emulator at scale 1 will miss this.
+3. **Photograph the app on a real Charm before calling it done.** Check the header, camera cutout, readable type and reachable controls in the photo.
+4. Install with `npm ci` and build with `npm run build` (Node 20+ and Python 3.9+). Both run the calibration gate. CI runs it on pushes and pull requests. On forks, enable Actions and require **Charm calibration gate** on the release branch before publishing.
 
 ## The two things nobody tells you about the Charm screen
 
@@ -79,10 +85,7 @@ real Charm first.
   inlined, a data pipeline that sorts by an explicit `displayOrder`
   and filters out archived/paused items, a steps detail view, and
   a 5-second Undo pill — all on sample data.
-- **`tools/check.py`** — a static self-check (Python 3, standard
-  library only) that fails if any text drops below the kit's minimum
-  sizes, any calibrated constant drifts, the examples stop following
-  the kit, or a private data source ever sneaks into the public kit.
+- **`tools/check.py`** checks every app entry in Chromium at the measured host scale, on resize and with the device factor forced. It also checks the kit constants, type floors, examples and public-data rules.
 
 ## The kit rules
 
@@ -116,26 +119,17 @@ Add `?comp=2.04` to either URL to preview it the way the real host's
 scale makes it render. Open `kit/calibrate.html` on an actual Charm
 to measure your device.
 
-Run the self-check before you ship anything; it must pass:
-
-```
-python3 tools/check.py
-```
-
 ## Make your own app from the kit
 
-1. Copy `apps/example-tasks/` to `apps/your-app/` (or start from
-   `apps/example-habits/` if you need a single self-contained file).
-2. Keep the kit includes — `kit/charm-kit.css`, `kit/charm-scale.js`,
-   `kit/charm-kit.js` — and lay out inside `.charm-stage > .charm-clip`.
-3. Use the kit's type roles and `.charm-header` for your header
-   instead of inventing sizes.
-4. Replace the sample data adapter with your own source. Keep real
-   credentials out of the repo: load them from your host environment,
-   never commit them.
-5. Run `python3 tools/check.py`, then test on a real Charm and
-   photograph it. If the photo shows clipping the preview didn't,
-   the photo is right.
+```sh
+npm ci
+npm run new:app -- my-app
+npm run build
+```
+
+Edit `apps/my-app/index.html`. The starter already loads the kit, positions the header and wraps content in the calibrated stage. For a single-file build, copy `apps/example-habits/` and keep its canonical inline stylesheet and scale script. Develop against sample data and keep credentials outside the repository.
+
+Open your app with `?comp=2.04`, exercise every view, then take the real-device photo required above. See the [measured dimensions and gate contract](docs/CHARM-REAL-DIMENSIONS.md).
 
 ## License
 

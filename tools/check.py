@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static self-check for muse-charm-apps.
+"""Display calibration gate and static self-check for muse-charm-apps.
 
 FAILS (exit 1) if any of these are true:
 
@@ -38,10 +38,12 @@ FAILS (exit 1) if any of these are true:
      or credentials may appear in the kit or the examples).
 
 Run:  python3 tools/check.py
-Python 3, standard library only.
+Install the browser test dependency with npm ci before running directly.
 """
 
+import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -286,6 +288,11 @@ def main() -> int:
         else:
             verified.append(f"constant {name} = {want}px")
 
+    doc = (ROOT / "docs/CHARM-REAL-DIMENSIONS.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| `(--[\w-]+)` \| (\d+) \|$", doc, re.M)
+    if sorted(rows) != sorted((key, str(value)) for key, value in CONSTANTS.items()):
+        failures.append("docs/CHARM-REAL-DIMENSIONS.md: pinned geometry table differs from kit contract")
+
     # --- 2. kit type tokens vs floors --------------------------------
     for name, floor in VAR_FLOORS.items():
         got = kit_vars.get(name)
@@ -325,6 +332,20 @@ def main() -> int:
 
     # --- 6. no private markers ----------------------------------------
     check_no_private_markers()
+
+    # Exercise each actual entry page, including secondary pages and the scaffold.
+    pages = [ROOT / "templates/starter/index.html"]
+    for app in APPS_DIR.iterdir():
+        if app.is_dir() and not (app / "index.html").is_file():
+            failures.append(f"{app.relative_to(ROOT)}: missing index.html")
+    pages.extend(sorted(p for p in APPS_DIR.rglob("*") if p.suffix.lower() in (".htm", ".html")))
+    result = subprocess.run(
+        ["node", str(ROOT / "tools/check-display.mjs")], cwd=ROOT,
+        input=json.dumps({"pages": [p.relative_to(ROOT).as_posix() for p in pages],
+                          "constants": CONSTANTS}), text=True,
+    )
+    if result.returncode:
+        failures.append("rendered app calibration failed (see diagnostics above)")
 
     # --- report --------------------------------------------------------
     print("muse-charm-apps self-check")

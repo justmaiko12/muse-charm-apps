@@ -1,0 +1,17 @@
+{
+  "name": "muse-charm-apps",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "postinstall": "npm run check",
+    "build": "npm run check",
+    "check": "node tools/run-check.mjs",
+    "new:app": "node tools/new-app.mjs"
+  },
+  "dependencies": {
+    "playwright-chromium": "1.66.0"
+  }
+}

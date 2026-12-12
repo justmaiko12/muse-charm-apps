@@ -28,3 +28,27 @@ From the same calibration screenshot: inset frames at 60px and 80px are fully vi
 2. Verify builds with the compensation factor FORCED to the measured device value in simulation, not only at natural scale 1.
 3. Keep a calibration screen (frames + readout) in Charm apps so these numbers can be re-measured from a device screenshot at any time.
 4. Treat the panel's documented dimensions as physical facts only. The logical layout numbers above are what layouts must be designed against.
+
+## Release calibration gate
+
+Every app lives in `apps/<name>/index.html`. The check loads the starter and every HTML entry under `apps/`. Link `kit/charm-kit.css` and `kit/charm-scale.js`, or embed each canonical file verbatim in its own style or script element. Keep every view inside one centered `body > .charm-stage > .charm-clip`. The clip must fill the stage and retain its rounded mask.
+
+The gate measures the active root factor and rendered stage at host scale 0.49, through viewport resize (including both clamp limits), and at scale 1 with `?comp=2.04`. It checks computed geometry after app styles and scripts have run. Use a semantic header or `.charm-header` for headers. Content starts at y=72 with symmetric 88px insets. General content stays inside the 48px safe box; only the middle band permits full width. Keep the top-center camera band clear.
+
+### Pinned stage geometry
+
+| CSS token | CSS pixels |
+| --- | ---: |
+| `--stage` | 480 |
+| `--radius` | 144 |
+| `--inset-safe` | 48 |
+| `--inset-header-x` | 88 |
+| `--header-top` | 72 |
+| `--camera-x-min` | 176 |
+| `--camera-x-max` | 304 |
+| `--camera-h` | 64 |
+| `--tap-min` | 48 |
+| `--fullwidth-top` | 144 |
+| `--fullwidth-bottom` | 336 |
+
+Both `npm ci` and `npm run build` run `tools/check.py`. CI also creates a fresh app and verifies that the pre-fix Today scaling pattern fails. The gate samples the initial rendered state of each HTML page. Exercise every interactive view with the forced factor and photograph it on a real Charm before sign-off.

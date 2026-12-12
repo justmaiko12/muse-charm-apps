@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- Minimal reproduction of the pre-fix Today layout. -->
+<meta charset="utf-8">
+<title>Today</title>
+<style>
+  #today { position: fixed; width: 480px; height: 480px; transform-origin: top left; }
+</style>
+<main id="today"><header>Today</header><p>No events</p></main>
+<script>
+  function fit() {
+    const scale = Math.min(innerWidth, innerHeight) / 480;
+    document.querySelector('#today').style.transform = 'scale(' + scale + ')';
+  }
+  fit();
+  addEventListener('resize', fit);
+</script>
