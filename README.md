@@ -1,43 +1,94 @@
 # muse-charm-apps
 
-Apps for the **Muse Charm** — the small, square, wearable Muse device —
-built as plain, shareable web code. No build step, no dependencies: open the
-HTML and it runs.
+A starter kit for building apps for the **Muse Charm** — the small,
+square, wearable Muse device — as plain, shareable web code. No build
+step, no dependencies: open the HTML and it runs.
 
-The repo has four parts:
+**Fork this repo and build your own Charm app.** Everything here is
+generic starter code: a layout kit with the device's real, measured
+screen rules baked in, a scale-compensation module, a calibration
+screen you can run on your own device, and two small example apps
+running on clearly-labeled sample data.
 
-- **`kit/`** — a shared layout kit that bakes the Charm's screen rules into
-  CSS custom properties and classes, so every app built on it inherits the
-  right sizes instead of re-learning them.
-- **`apps/flow-state-tasks/`** — a tasks app built on the kit: today's
-  [Flow State](https://flowstate.shluv.com) tasks on your Charm.
-- **`apps/flow-state-habit-checker/`** — today's Flow State habits and
-  routines as one checklist, in a single self-contained HTML file that
-  can be published as a Space exactly as it is.
-- **`tools/check.py`** — a static self-check that fails if any text drops
-  below the kit's minimum sizes or any calibrated screen constant drifts.
+## The two things nobody tells you about the Charm screen
 
-## Why a kit? The photo-calibration story
+### 1. The host scales your page to about half size
+
+The Charm host lays your page out at 480×480 CSS px, then fit-scales
+it by `visualViewport.scale` — **0.49** on the device we measured —
+down to the physical 233×233-logical display. Everything renders at
+roughly **half its CSS size**: 24px text reads as ~12 logical px, and
+a 48px tap target feels like ~24. Any pixel guidance written assuming
+1 CSS px = 1 device unit is wrong on this host, and a desktop preview
+(which reports scale 1) will happily hide the problem.
+
+The fix is to read the scale at runtime and compensate through a
+single root factor: `kit/charm-scale.js` sets `--charm-comp` to
+`clamp(1 / scale, 1, 2.2)` (≈ 2.04 on the measured device), and the
+kit's CSS applies it to the stage so fonts, tap targets and layout
+all compensate together. Verify your app with the factor **forced**
+to the device value (`?comp=2.04`), not only at natural scale 1.
+
+Full measurements and the reasoning:
+**[docs/CHARM-REAL-DIMENSIONS.md](docs/CHARM-REAL-DIMENSIONS.md)** —
+inner/client/screen sizes, devicePixelRatio, the safe-area evidence,
+and the four design rules that fall out of them.
+
+### 2. The real corners curve deeper than the preview
 
 The community demo repo
 ([jdtimothy/muse-charm-apps-demo](https://github.com/jdtimothy/muse-charm-apps-demo),
-MIT — the starting point for the geometry here, thank you) documents a 48px
-safe box for the Charm's 480×480 screen. That turned out to be true in the
-preview and false on the physical device: the real squircle corners curve
-deeper than the preview clip. A tasks app header set at a 56px side inset
-clipped on the actual Charm — "13 left today" rendered as "‹3 left today",
-and the date line lost its first letters. It only read cleanly at an
-**88px symmetric header inset with the header top at y=72**.
+MIT — the starting point for the geometry here, thank you) documents
+a 48px safe box for the 480×480 screen. That held in preview and
+failed on the physical device: a header at a 56px side inset clipped
+("13 left today" rendered as "‹3 left today"). It only read cleanly
+at an **88px symmetric header inset with the header top at y=72**.
 
-So the kit encodes the photo-calibrated values, not just the demo values,
-and `tools/check.py` pins them. Trust the device over the preview — and if
-you change a constant, photograph the result on a real Charm first.
+So the kit encodes the photo-calibrated values, not just the demo
+values, and `tools/check.py` pins them. Trust the device over the
+preview — and if you change a constant, photograph the result on a
+real Charm first.
+
+## What's in the repo
+
+- **`kit/charm-kit.css`** — the layout kit: calibrated geometry
+  (stage, squircle radius, safe areas, camera keep-clear band),
+  the type roles (`.t-label`, `.t-body`, `.t-title`, `.t-value`,
+  `.t-hero`) with hard minimum sizes, and ≥48px controls.
+- **`kit/charm-scale.js`** — runtime scale compensation (above).
+  Include it in every app; it maintains `--charm-comp` and keeps it
+  fresh on viewport resizes.
+- **`kit/charm-kit.js`** — a runtime layout guard: include it and it
+  console-warns about any visible element that breaks the font
+  floors, escapes the safe box, or enters the camera band. Add
+  `?debug=1` to outline offenders in red.
+- **`kit/calibrate.html`** — the calibration screen: nested inset
+  frames, rulers, and a live readout of the viewport numbers
+  (including `visualViewport.scale`). Open it on a real Charm,
+  screenshot it, and you have your device's true dimensions. Keep a
+  screen like this reachable in your own app so the numbers can be
+  re-measured any time.
+- **`apps/example-tasks/`** — a tasks app built on the kit: sample
+  tasks (overdue first, then today's by time), paging, quick-add,
+  a Done view. All data flows through a small adapter at the bottom
+  of `app.js` — replace those three functions to plug in your own
+  source; the UI never talks to the network directly.
+- **`apps/example-habits/`** — a habit/routine checker in ONE
+  self-contained HTML file (the pattern for apps that must publish
+  exactly as they are). It demonstrates the scale compensation
+  inlined, a data pipeline that sorts by an explicit `displayOrder`
+  and filters out archived/paused items, a steps detail view, and
+  a 5-second Undo pill — all on sample data.
+- **`tools/check.py`** — a static self-check (Python 3, standard
+  library only) that fails if any text drops below the kit's minimum
+  sizes, any calibrated constant drifts, the examples stop following
+  the kit, or a private data source ever sneaks into the public kit.
 
 ## The kit rules
 
 | Rule | Value | Notes |
 | --- | --- | --- |
-| Stage | 480 × 480 CSS px, fixed | translate-centered, scaled to fit; panel is 466 × 466 physical |
+| Stage | 480 × 480 CSS px, fixed | centered, compensated by `--charm-comp`; panel is 466 × 466 physical |
 | Corner radius | 144px | squircle clip |
 | Safe box (general) | 48px inset | from the demo repo |
 | Header side inset | **88px** | photo-calibrated — see above |
@@ -45,152 +96,50 @@ you change a constant, photograph the result on a real Charm first.
 | Camera keep-clear | x 176–304, y 0–64 | never draw a fake lens |
 | Full-width elements | only y 144–336 | outside that band, inset your content |
 | Label text | ≥ 13px (kit: 14px) | hard minimum |
-| Body / task titles | ≥ 17px (kit titles: 21px) | hard minimum |
+| Body / titles | ≥ 17px (kit titles: 21px) | hard minimum |
 | Values / counts | ≥ 28px | hard minimum |
 | Hero numbers | ≥ 48px (kit: 56px) | hard minimum |
 | Tap targets | ≥ 48px | hard minimum |
 | Color scheme | declared dark | the Charm WebView is locked dark and auto-darkens undeclared pages |
+| Scale compensation | `clamp(1 / visualViewport.scale, 1, 2.2)` | one root factor — never hand-tweak elements |
 
-`kit/charm-kit.js` is a runtime guard: include it and it console-warns
-about any visible element that breaks the font floors, escapes the safe
-box, or enters the camera band. Add `?debug=1` to the URL to outline
-offenders in red.
+## Try it
 
-## Preview an app
-
-Open the file in any browser — the stage renders at exactly 480×480:
+Open an example in any browser — the stage renders at exactly 480×480:
 
 ```
-apps/flow-state-tasks/index.html
+apps/example-tasks/index.html
+apps/example-habits/index.html
 ```
 
-On a real Charm, apps run as full-screen web views (Spaces). Build yours
-the same way this one is built and it will fit.
+Add `?comp=2.04` to either URL to preview it the way the real host's
+scale makes it render. Open `kit/calibrate.html` on an actual Charm
+to measure your device.
 
-## Run the self-check
+Run the self-check before you ship anything; it must pass:
 
 ```
 python3 tools/check.py
 ```
 
-Python 3, standard library only. It verifies the calibrated constants in
-`kit/charm-kit.css`, the type-token floors, every font size declared in
-the kit and the apps, and the habit checker's layout and feature rules,
-and prints a PASS/FAIL report. Run it before you
-ship anything; it must pass.
-
-## Use the tasks app
-
-Out of the box the app runs in **demo mode**: clearly-labeled sample tasks,
-so you can try the layout instantly. Check-offs and adds are local-only.
-
-To see your real tasks there is **one manual step**:
-
-1. In Flow State, create an API key for your account.
-2. Open `apps/flow-state-tasks/app.js` and paste it into the CONFIG block
-   at the top:
-
-   ```js
-   const CONFIG = {
-     FLOWSTATE_BASE_URL: "https://flowstate.shluv.com/api/external",
-     FLOWSTATE_API_KEY: "" // <-- your key here
-   };
-   ```
-
-3. Reload the app. It loads your open tasks from
-   `GET /tasks?status=open`, check-offs post to `/tasks/{id}/complete`,
-   and quick-adds post to `/tasks`.
-
-Never commit a real API key to a public repo.
-
-Why does this step exist? The hosted Muse version of this app syncs
-through Muse's own actions, so no key is ever pasted anywhere. A copy
-running from this repo has no Muse behind it, so it talks to the Flow
-State API directly — and that needs your key. The data layer is a small
-adapter at the bottom of `app.js` (`loadTasks`, `completeTaskRemote`,
-`createTaskRemote`); swap those three functions to plug in a different
-task source without touching the UI.
-
-Features: header with date, hero count of tasks left today, and an
-"N of M done" progress bar; task pages of two large rows ordered overdue
-first (red), then today's timed tasks by time, then untimed, then future;
-tap a row to check it off; quick-add with an optional time; a Done view
-to un-check; prev/next paging with page dots and swipe.
-
-## Use the habit checker (v2)
-
-`apps/flow-state-habit-checker/index.html` is one file with no includes:
-the kit's geometry is copied into it, and `tools/check.py` fails if the
-copy ever drifts from `kit/charm-kit.css`.
-
-Status: merged on 2026-12-12 at Michael's go-ahead. It has not been
-photo-checked on a physical Charm yet; the screen positions below are
-measured in a browser at the kit's device numbers.
-
-What it shows:
-
-- **Centered done and left counts.** A hero **"7 of 25"** (done of
-  total), with **"18 left"** under it in Flow State lime. Both lines are
-  centered on x = 240, at the photo-calibrated header top (y 72) and
-  side inset (88px), clear of the camera cutout (x 176-304, y 0-64).
-- Two large rows per page (open first, then done, A to Z) inside the
-  full-width band y 144-336. Tap a row to check it off; tap a done row
-  to un-check it. Swipe or use the arrow buttons to page.
-- A 5-second **Undo** pill at the bottom after every tap.
-- **Icon-only refresh:** a 48px SVG circular-arrow button with no text.
-- No add row and no "Updated" line.
-
-Data: it reads `GET /habits/status` and `GET /routines/status` and writes
-`POST /habits/{id}/checkoff` or `POST /routines/{id}/checkoff` with
-`{ checked, date }` and a UUID `Idempotency-Key`. A habit check-off writes
-the same completion record the Flow State tracker reads.
-
-Colors: the habits and routines payloads carry no color field (each
-record has `id`, `name`, `checked`, `streak`, `is_archived`). This copy
-therefore has **no coded per-routine colors**: every row uses Flow
-State's own palette (background `#070707`, text `#fafafa`, lime accent
-`#E5FF38`). A row shows its own color only if a future API response
-includes a valid hex `color`.
-
-Routine player: this copy has **none**. The external API sends no routine
-steps or media, so checking a routine off is the only routine action, and
-the app shows no play button or media placeholder.
-
-### Data note: repo copy vs. the Muse Space
-
-- **This standalone repo copy calls the Flow State API directly** from
-  the page (`fetch` to `https://flowstate.shluv.com/api/external` with a
-  Bearer key in the CONFIG block).
-- **Flow State's API currently sends no CORS headers** (it is built for
-  server-to-server calls), so a browser blocks that direct call from any
-  other origin. The copy works only where the runtime allows the
-  cross-origin request, or when it is handed a `request(method, path,
-  body, headers)` function that returns `{ status, data }` (CONFIG block,
-  or `window.CHARM_FLOWSTATE_CONFIG = { request }` set before the script).
-- **The Muse Space build uses Muse's server-side actions** for the same
-  data, so no key sits in the page and CORS does not apply. That build is
-  kept separately from this repo and may differ from it.
-- With no key and no `request` function, the copy runs in a clearly
-  labeled DEMO mode and saves nothing.
-
-Add `?debug=1` to draw the device guides (safe box, header box, camera
-band, the x = 240 center line) and log any kit-rule break to the console.
-
 ## Make your own app from the kit
 
-1. Copy `apps/flow-state-tasks/` to `apps/your-app/`.
-2. Keep the two includes — `kit/charm-kit.css` and `kit/charm-kit.js` —
-   and lay out inside `.charm-stage > .charm-clip`.
-3. Use the kit's type roles (`.t-label`, `.t-body`, `.t-title`,
-   `.t-value`, `.t-hero`) and `.charm-header` for your header instead of
-   inventing sizes.
-4. Run `python3 tools/check.py`, then test on a real Charm and
-   photograph it. If the photo shows clipping the preview didn't, the
-   photo is right.
+1. Copy `apps/example-tasks/` to `apps/your-app/` (or start from
+   `apps/example-habits/` if you need a single self-contained file).
+2. Keep the kit includes — `kit/charm-kit.css`, `kit/charm-scale.js`,
+   `kit/charm-kit.js` — and lay out inside `.charm-stage > .charm-clip`.
+3. Use the kit's type roles and `.charm-header` for your header
+   instead of inventing sizes.
+4. Replace the sample data adapter with your own source. Keep real
+   credentials out of the repo: load them from your host environment,
+   never commit them.
+5. Run `python3 tools/check.py`, then test on a real Charm and
+   photograph it. If the photo shows clipping the preview didn't,
+   the photo is right.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Michael Le.
+MIT — see [LICENSE](LICENSE).
 
 Geometry and design guidance credited to
 [jdtimothy/muse-charm-apps-demo](https://github.com/jdtimothy/muse-charm-apps-demo)
