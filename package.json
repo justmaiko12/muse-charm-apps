@@ -6,10 +6,12 @@
     "node": ">=20"
   },
   "scripts": {
-    "postinstall": "npm run check",
-    "build": "npm run check",
+    "postinstall": "node tools/run-check.mjs",
+    "build": "node tools/run-check.mjs",
     "check": "node tools/run-check.mjs",
-    "new:app": "node tools/new-app.mjs"
+    "new:app": "node tools/new-app.mjs",
+    "preversion": "node tools/run-check.mjs",
+    "prepublishOnly": "node tools/run-check.mjs"
   },
   "dependencies": {
     "playwright-chromium": "1.66.0"

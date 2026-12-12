@@ -1,0 +1,40 @@
+name: Release calibrated Charm apps
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: New release version (e.g. v1.2.3)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  calibrate:
+    uses: ./.github/workflows/calibration.yml
+
+  publish:
+    needs: calibrate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Tag the measured main commit and publish its source
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != refs/heads/main || ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Choose main and a release tag such as v1.2.3"
+            exit 1
+          fi
+          # Create once. A retry can finish publishing only the same verified SHA.
+          if ! gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"; then
+            existing=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')
+            [[ "$existing" == "$GITHUB_SHA" ]] || { echo "::error::Tag points elsewhere"; exit 1; }
+          fi
+          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes

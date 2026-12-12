@@ -14,7 +14,14 @@ running on clearly-labeled sample data.
 1. Load **`kit/charm-scale.js` and `kit/charm-kit.css` in every app**. A single-file app must inline both canonical files. Put all app UI inside one `body > .charm-stage > .charm-clip`. Keep the header at y=72 with 88px on each side.
 2. Open every view with **`?comp=2.04`**, including the longest titles, lists and controls. Window-size scaling alone leaves text at half size and headers clipped on a physical Charm. A 480×480 emulator at scale 1 will miss this.
 3. **Photograph the app on a real Charm before calling it done.** Check the header, camera cutout, readable type and reachable controls in the photo.
-4. Install with `npm ci` and build with `npm run build` (Node 20+ and Python 3.9+). Both run the calibration gate. CI runs it on pushes and pull requests. On forks, enable Actions and require **Charm calibration gate** on the release branch before publishing.
+4. Run the shipping checks below with Node 20+ and Python 3.9+.
+
+## What blocks shipping
+
+- **Install and build.** `npm ci`, `npm install`, and `npm run build` run the same Python and Chromium gate. A failed measurement or missing runtime exits nonzero. npm itself can suppress install hooks with `--ignore-scripts`. CI explicitly runs the build, which still executes the gate with install hooks disabled.
+- **Merge.** Every PR to `main` and every merge group runs **Charm calibration gate**. The active [main ruleset](https://github.com/justmaiko12/muse-charm-apps/rules/29383826) requires a PR, an up-to-date branch, and that check from GitHub Actions. Its bypass list is empty.
+- **Tag and release.** In **Actions ? Release calibrated Charm apps ? Run workflow**, select `main` and enter a new version such as `v1.2.3`. The workflow reruns the full calibration before its write job can tag and publish the exact tested commit. The [tag ruleset](https://github.com/justmaiko12/muse-charm-apps/rules/29385697) also requires a passing check on the target commit for direct tag creation and blocks tag updates. The npm package is private. Local `npm version` and the npm publish hook also run the gate.
+- **Forks and downstream apps.** Put each app under `apps/<name>/` so the gate measures its pages. Copy the workflow and configure **Settings ? Rules ? Rulesets** on the repository that actually ships the app. Require **Charm calibration gate** from GitHub Actions for the release branch and on tag creation. A kit check only measures files in its own checkout.
 
 ## The two things nobody tells you about the Charm screen
 
