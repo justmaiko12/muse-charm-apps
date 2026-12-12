@@ -10,21 +10,32 @@ FAILS (exit 1) if any of these are true:
      label/date/meta >= 13px. In app code the default floor is 17px
      (body text) unless the selector names a label-ish role.
      var(--font-*) references are resolved against the kit's values.
+
   2. A kit type token (--font-label / --font-body / --font-title /
      --font-value / --font-hero) is configured below its floor.
+
   3. A calibrated constant is missing or wrong in kit/charm-kit.css:
      stage 480, radius 144, header inset 88, header top 72, safe box 48,
      camera band x 176-304 / h 64, tap minimum 48, full-width band
      y 144-336. (The 88px header inset is photo-calibrated from a real
-     device — the demo repo's 48px box clipped on the physical screen.)
-  4. The tasks app stops using the kit (no charm-kit.css link, or the
-     hero / title role classes disappear from its markup).
-  5. The habit checker (apps/flow-state-habit-checker/index.html) breaks
+     device — the demo repo's 48px box clipped on the physical screen.
+     See docs/CHARM-REAL-DIMENSIONS.md.)
+
+  4. The example tasks app stops using the kit (no charm-kit.css link,
+     or the hero / title / value role classes disappear).
+
+  5. The example habits app (apps/example-habits/index.html) breaks
      its spec: it must stay one self-contained file, inline the kit's
      calibrated geometry unchanged, keep the header at the calibrated
-     top/inset and centered, keep full-width rows inside y 144-336, keep
-     refresh an icon-only SVG button, keep the 5-second undo, and add no
-     input row, "Updated" line or media element.
+     top/inset, keep full-width rows inside y 144-336, keep refresh an
+     icon-only SVG button, keep the 5-second undo, include the runtime
+     scale compensation (visualViewport + --charm-comp), and drive its
+     list from the data pipeline (displayOrder sort, isArchived /
+     isPaused filtering).
+
+  6. Any file under kit/ or apps/ mentions a private data source
+     (this repo is a public kit: no personal endpoints, service names
+     or credentials may appear in the kit or the examples).
 
 Run:  python3 tools/check.py
 Python 3, standard library only.
@@ -69,6 +80,9 @@ VAR_DEF_RE = re.compile(r"(--[\w-]+)\s*:\s*(\d+(?:\.\d+)?)px")
 FONT_PX_RE = re.compile(r"font-size\s*:\s*(\d+(?:\.\d+)?)px")
 FONT_VAR_RE = re.compile(r"font-size\s*:\s*var\((--[\w-]+)\)")
 
+# Strings that must never appear in the public kit or examples.
+PRIVATE_MARKERS = ("flowstate", "shluv")
+
 failures = []
 verified = []
 
@@ -99,9 +113,9 @@ def selector_before(text: str, pos: int) -> str:
 def check_font_sizes(path: Path, kit_vars: dict, in_app: bool) -> None:
     text = path.read_text(encoding="utf-8")
     if in_app:
-        # A self-contained app may define its own copies of the kit tokens.
-        # Resolve var() against the file's own values first, and hold those
-        # copies to the same floors as the kit's.
+        # A self-contained app may define its own copies of the kit
+        # tokens. Resolve var() against the file's own values first,
+        # and hold those copies to the same floors as the kit's.
         local_vars = {name: float(val) for name, val in VAR_DEF_RE.findall(text)}
         for name, floor in VAR_FLOORS.items():
             if name in local_vars and local_vars[name] < floor:
@@ -140,10 +154,10 @@ def check_font_sizes(path: Path, kit_vars: dict, in_app: bool) -> None:
             )
 
 
-HABIT_HTML = APPS_DIR / "flow-state-habit-checker" / "index.html"
+HABITS_HTML = APPS_DIR / "example-habits" / "index.html"
 
-# Geometry tokens the habit app inlines; they must equal the kit's values.
-HABIT_GEOMETRY = (
+# Geometry tokens the habits example inlines; they must equal the kit's.
+HABITS_GEOMETRY = (
     "--stage", "--radius", "--inset-safe", "--inset-header-x", "--header-top",
     "--camera-x-min", "--camera-x-max", "--camera-h", "--tap-min",
     "--fullwidth-top", "--fullwidth-bottom",
@@ -152,16 +166,16 @@ HABIT_GEOMETRY = (
 HEIGHT_RE = re.compile(r"\bheight\s*:\s*(\d+)px")
 
 
-def check_habit_checker(kit_vars: dict) -> None:
-    """Rules for apps/flow-state-habit-checker/index.html (Michael's spec)."""
-    rel = "apps/flow-state-habit-checker/index.html"
-    if not HABIT_HTML.exists():
+def check_habits_example(kit_vars: dict) -> None:
+    """Rules for apps/example-habits/index.html (the generic example)."""
+    rel = "apps/example-habits/index.html"
+    if not HABITS_HTML.exists():
         failures.append(f"{rel} is missing")
         return
-    html = HABIT_HTML.read_text(encoding="utf-8")
+    html = HABITS_HTML.read_text(encoding="utf-8")
     before = len(failures)
 
-    # Single file: published verbatim as a Space, so nothing may be linked.
+    # Single file: publishable verbatim, so nothing may be linked.
     if re.search(r"<link\b[^>]*rel=[\"']?stylesheet", html, re.I) or re.search(
         r"<script\b[^>]*\bsrc=", html, re.I
     ) or "@import" in html:
@@ -171,7 +185,7 @@ def check_habit_checker(kit_vars: dict) -> None:
 
     # Inlined geometry equals the photo-calibrated kit values.
     local = {name: float(val) for name, val in VAR_DEF_RE.findall(html)}
-    for name in HABIT_GEOMETRY:
+    for name in HABITS_GEOMETRY:
         if local.get(name) != kit_vars.get(name):
             failures.append(
                 f"{rel}: {name} is {local.get(name)}, kit value is {kit_vars.get(name)}"
@@ -215,21 +229,41 @@ def check_habit_checker(kit_vars: dict) -> None:
         if "aria-label=" not in btn.group(0):
             failures.append(f"{rel}: refresh button needs an aria-label")
 
-    # 5-second undo pill, and the things Michael removed stay removed.
+    # 5-second undo pill.
     if not re.search(r"\bUNDO_MS\s*=\s*5000\b", html):
         failures.append(f"{rel}: the Undo pill must last 5 seconds (UNDO_MS = 5000)")
-    if re.search(r"<input\b|<textarea\b|<form\b", html, re.I):
-        failures.append(f"{rel}: no add-a-task row (found an input/form)")
-    if re.search(r"\bUpdated\b", html):
-        failures.append(f"{rel}: no 'Updated' timestamp line")
-    if re.search(r"<(video|audio|iframe|img)\b|\bplay(Btn|Button)\b", html, re.I):
-        failures.append(f"{rel}: routine records carry no media; no players or media placeholders")
+
+    # Runtime scale compensation is part of the example's spec.
+    if "visualViewport" not in html or "--charm-comp" not in html:
+        failures.append(f"{rel}: scale compensation missing (visualViewport + --charm-comp)")
+
+    # The data pipeline is part of the spec: order + visibility from data.
+    for marker in ("displayOrder", "isArchived", "isPaused"):
+        if marker not in html:
+            failures.append(f"{rel}: data-pipeline marker {marker} is missing")
 
     if len(failures) == before:
         verified.append(
-            "habit checker: self-contained, kit geometry inlined, header at 72/88 and centered, "
-            "rows in y 144-336, icon-only refresh, 5 s undo, no add row / Updated line / media"
+            "habits example: self-contained, kit geometry inlined, header at 72/88 and centered, "
+            "rows in y 144-336, icon-only refresh, 5 s undo, scale compensation, data pipeline"
         )
+
+
+def check_no_private_markers() -> None:
+    """The public kit and examples must not reference private sources."""
+    for base in (ROOT / "kit", APPS_DIR):
+        if not base.exists():
+            continue
+        for path in sorted(base.rglob("*")):
+            if path.is_file() and path.suffix in (".css", ".js", ".html", ".py", ".md"):
+                text = path.read_text(encoding="utf-8", errors="ignore").lower()
+                for marker in PRIVATE_MARKERS:
+                    if marker in text:
+                        failures.append(
+                            f"{path.relative_to(ROOT)}: contains private marker {marker!r} "
+                            f"(this repo is a public kit)"
+                        )
+    verified.append("no private data-source markers in kit/ or apps/")
 
 
 def main() -> int:
@@ -273,34 +307,37 @@ def main() -> int:
         check_font_sizes(path, kit_vars, in_app=True)
     verified.append(f"font sizes scanned in kit/charm-kit.css + {len(app_files)} app file(s)")
 
-    # --- 4. tasks app still uses the kit ------------------------------
-    tasks_html = APPS_DIR / "flow-state-tasks" / "index.html"
+    # --- 4. example tasks app still uses the kit ----------------------
+    tasks_html = APPS_DIR / "example-tasks" / "index.html"
     if not tasks_html.exists():
-        failures.append("apps/flow-state-tasks/index.html is missing")
+        failures.append("apps/example-tasks/index.html is missing")
     else:
         html = tasks_html.read_text(encoding="utf-8")
         if "charm-kit.css" not in html:
-            failures.append("apps/flow-state-tasks/index.html does not link kit/charm-kit.css")
+            failures.append("apps/example-tasks/index.html does not link kit/charm-kit.css")
         for cls in ("t-hero", "t-title", "t-value"):
-            if cls not in html and cls not in (APPS_DIR / "flow-state-tasks" / "app.js").read_text(encoding="utf-8"):
-                failures.append(f"tasks app no longer uses the kit role class .{cls}")
-        verified.append("tasks app links charm-kit.css and uses kit role classes")
+            if cls not in html and cls not in (APPS_DIR / "example-tasks" / "app.js").read_text(encoding="utf-8"):
+                failures.append(f"tasks example no longer uses the kit role class .{cls}")
+        verified.append("tasks example links charm-kit.css and uses kit role classes")
 
-    # --- 5. habit checker app (single self-contained Space file) -----
-    check_habit_checker(kit_vars)
+    # --- 5. example habits app ----------------------------------------
+    check_habits_example(kit_vars)
+
+    # --- 6. no private markers ----------------------------------------
+    check_no_private_markers()
 
     # --- report --------------------------------------------------------
     print("muse-charm-apps self-check")
     print("==========================")
     for line in verified:
-        print(f"  ok  {line}")
+        print("  ok   " + line)
     if failures:
         print()
         for line in failures:
-            print(f"  FAIL  {line}")
-        print(f"\nFAIL — {len(failures)} problem(s)")
+            print("  FAIL " + line)
+        print(f"\n{len(failures)} failure(s)")
         return 1
-    print("\nPASS — all kit constants, type floors, and app rules verified")
+    print("\nPASS")
     return 0
 
 
