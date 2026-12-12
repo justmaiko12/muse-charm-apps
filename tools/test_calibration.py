@@ -23,6 +23,11 @@ def main():
         for dirname in ("kit", "apps", "tools", "templates", "docs"):
             shutil.copytree(ROOT / dirname, root / dirname)
         subprocess.run(["node", "tools/new-app.mjs", "new-app"], cwd=root, check=True)
+        today = (ROOT / "tools/fixtures/today-hash-only.html").read_text(encoding="utf-8")
+        dual = root / "apps/dual-target"
+        dual.mkdir()
+        (dual / "index.html").write_text(today.replace("hashTarget === 'charm'",
+            "hashTarget === 'charm' || (screen.width === 233 && innerWidth === 480)"), encoding="utf-8")
         good = run_gate(root)
         assert good.returncode == 0, "calibrated examples and generated app must pass"
 
@@ -41,6 +46,21 @@ def main():
             "camera": (starter.replace("</main>", '<button style="position:absolute;left:200px;top:49px">Go</button></main>'),
                        "enters camera keep-clear band"),
         }
+        host = "no hash, host scale ~0.49: "
+        bad.update({
+            "today-hash-only": (today, host + "phone view mounted"),
+            "unset-target": (starter.replace(' data-target="charm"', ''), host + 'expected html[data-target="charm"], got unset'),
+            "wrong-view": (starter.replace('<main ', '<main data-view="phone" '), host + "phone view mounted"),
+        })
+        for name, markup in {
+            "header": '<header>Today</header>',
+            "footer": '<footer>Refresh</footer>',
+            "row": '<div role="row">A row</div>',
+        }.items():
+            tag = "div" if name == "row" else name
+            item = markup.replace(">", ' style="position:absolute;right:-24px;top:100px">', 1)
+            bad["clipped-" + name] = (starter.replace("</main>", item + "</main>"),
+                                     host + tag + " clipped by the host mask")
         for name, (html, _) in bad.items():
             app = root / "apps" / name
             app.mkdir()
@@ -50,7 +70,7 @@ def main():
         for name, (_, expected) in bad.items():
             assert any(f"FAIL apps/{name}/index.html" in line and expected in line
                        for line in rejected.stdout.splitlines()), (name, expected)
-        print("PASS: calibrated examples and scaffold accepted; all six broken apps rejected.")
+        print("PASS: calibrated examples and scaffold accepted; all broken layouts and launch regressions rejected.")
 
 
 if __name__ == "__main__":

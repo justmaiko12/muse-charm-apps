@@ -165,7 +165,9 @@ HABITS_GEOMETRY = (
     "--fullwidth-top", "--fullwidth-bottom",
 )
 
-HEIGHT_RE = re.compile(r"\bheight\s*:\s*(\d+)px")
+# The computed browser checks validate the post-transform dimensions too.
+ROW_LENGTH = r"\s*:\s*calc\((\d+)px\s*/\s*var\(--charm-comp\)\)\s*;"
+
 
 
 def check_habits_example(kit_vars: dict) -> None:
@@ -208,8 +210,8 @@ def check_habits_example(kit_vars: dict) -> None:
     # Rows (full width) stay inside the 144-336 band.
     lst = re.search(r"\.list\s*\{([^}]*)\}", html)
     if lst:
-        top = re.search(r"\btop\s*:\s*(\d+)px", lst.group(1))
-        height = HEIGHT_RE.search(lst.group(1))
+        top = re.search(r"\btop" + ROW_LENGTH, lst.group(1))
+        height = re.search(r"\bheight" + ROW_LENGTH, lst.group(1))
         if not top or not height:
             failures.append(f"{rel}: .list needs a fixed top and height")
         else:
