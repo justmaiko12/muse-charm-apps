@@ -19,6 +19,12 @@ FAILS (exit 1) if any of these are true:
      device — the demo repo's 48px box clipped on the physical screen.)
   4. The tasks app stops using the kit (no charm-kit.css link, or the
      hero / title role classes disappear from its markup).
+  5. The habit checker (apps/flow-state-habit-checker/index.html) breaks
+     its spec: it must stay one self-contained file, inline the kit's
+     calibrated geometry unchanged, keep the header at the calibrated
+     top/inset and centered, keep full-width rows inside y 144-336, keep
+     refresh an icon-only SVG button, keep the 5-second undo, and add no
+     input row, "Updated" line or media element.
 
 Run:  python3 tools/check.py
 Python 3, standard library only.
@@ -92,6 +98,18 @@ def selector_before(text: str, pos: int) -> str:
 
 def check_font_sizes(path: Path, kit_vars: dict, in_app: bool) -> None:
     text = path.read_text(encoding="utf-8")
+    if in_app:
+        # A self-contained app may define its own copies of the kit tokens.
+        # Resolve var() against the file's own values first, and hold those
+        # copies to the same floors as the kit's.
+        local_vars = {name: float(val) for name, val in VAR_DEF_RE.findall(text)}
+        for name, floor in VAR_FLOORS.items():
+            if name in local_vars and local_vars[name] < floor:
+                failures.append(
+                    f"{path.relative_to(ROOT)}: {name} is {local_vars[name]:g}px, "
+                    f"below its floor of {floor}px"
+                )
+        kit_vars = {**kit_vars, **local_vars}
     for m in FONT_PX_RE.finditer(text):
         size = float(m.group(1))
         sel = selector_before(text, m.start())
@@ -120,6 +138,98 @@ def check_font_sizes(path: Path, kit_vars: dict, in_app: bool) -> None:
                 f"{path.relative_to(ROOT)}: font-size var({var}) = {kit_vars[var]:g}px "
                 f"in '{sel}' is below its role floor of {floor}px"
             )
+
+
+HABIT_HTML = APPS_DIR / "flow-state-habit-checker" / "index.html"
+
+# Geometry tokens the habit app inlines; they must equal the kit's values.
+HABIT_GEOMETRY = (
+    "--stage", "--radius", "--inset-safe", "--inset-header-x", "--header-top",
+    "--camera-x-min", "--camera-x-max", "--camera-h", "--tap-min",
+    "--fullwidth-top", "--fullwidth-bottom",
+)
+
+HEIGHT_RE = re.compile(r"\bheight\s*:\s*(\d+)px")
+
+
+def check_habit_checker(kit_vars: dict) -> None:
+    """Rules for apps/flow-state-habit-checker/index.html (Michael's spec)."""
+    rel = "apps/flow-state-habit-checker/index.html"
+    if not HABIT_HTML.exists():
+        failures.append(f"{rel} is missing")
+        return
+    html = HABIT_HTML.read_text(encoding="utf-8")
+    before = len(failures)
+
+    # Single file: published verbatim as a Space, so nothing may be linked.
+    if re.search(r"<link\b[^>]*rel=[\"']?stylesheet", html, re.I) or re.search(
+        r"<script\b[^>]*\bsrc=", html, re.I
+    ) or "@import" in html:
+        failures.append(f"{rel}: must be self-contained (no linked CSS/JS)")
+    if 'name="color-scheme" content="dark"' not in html:
+        failures.append(f"{rel}: must declare color-scheme dark")
+
+    # Inlined geometry equals the photo-calibrated kit values.
+    local = {name: float(val) for name, val in VAR_DEF_RE.findall(html)}
+    for name in HABIT_GEOMETRY:
+        if local.get(name) != kit_vars.get(name):
+            failures.append(
+                f"{rel}: {name} is {local.get(name)}, kit value is {kit_vars.get(name)}"
+            )
+
+    # Kit type roles in use.
+    for cls in ("t-hero", "t-value"):
+        if f'class="{cls}' not in html and f" {cls}" not in html:
+            failures.append(f"{rel}: kit role class .{cls} is not used")
+
+    # Header region: starts at the calibrated header top, uses the header inset.
+    hdr = re.search(r"\.hdr\s*\{([^}]*)\}", html)
+    if not hdr or "var(--header-top)" not in hdr.group(1) or "var(--inset-header-x)" not in hdr.group(1):
+        failures.append(f"{rel}: .hdr must sit at var(--header-top) with var(--inset-header-x) on both sides")
+    elif "text-align: center" not in hdr.group(1):
+        failures.append(f"{rel}: .hdr must be centered")
+
+    # Rows (full width) stay inside the 144-336 band.
+    lst = re.search(r"\.list\s*\{([^}]*)\}", html)
+    if lst:
+        top = re.search(r"\btop\s*:\s*(\d+)px", lst.group(1))
+        height = HEIGHT_RE.search(lst.group(1))
+        if not top or not height:
+            failures.append(f"{rel}: .list needs a fixed top and height")
+        else:
+            y0, y1 = int(top.group(1)), int(top.group(1)) + int(height.group(1))
+            if y0 < kit_vars["--fullwidth-top"] or y1 > kit_vars["--fullwidth-bottom"]:
+                failures.append(f"{rel}: full-width rows span y {y0}-{y1}, outside 144-336")
+    else:
+        failures.append(f"{rel}: .list block is missing")
+
+    # Refresh is an icon-only button: an SVG, an aria-label, no text.
+    btn = re.search(r"<button\b[^>]*\bid=\"refreshBtn\"[^>]*>(.*?)</button>", html, re.S)
+    if not btn:
+        failures.append(f"{rel}: refresh button (#refreshBtn) is missing")
+    else:
+        inner = btn.group(1)
+        text = re.sub(r"<[^>]+>", "", inner).strip()
+        if "<svg" not in inner or text:
+            failures.append(f"{rel}: refresh must be an SVG icon with no text label (found {text!r})")
+        if "aria-label=" not in btn.group(0):
+            failures.append(f"{rel}: refresh button needs an aria-label")
+
+    # 5-second undo pill, and the things Michael removed stay removed.
+    if not re.search(r"\bUNDO_MS\s*=\s*5000\b", html):
+        failures.append(f"{rel}: the Undo pill must last 5 seconds (UNDO_MS = 5000)")
+    if re.search(r"<input\b|<textarea\b|<form\b", html, re.I):
+        failures.append(f"{rel}: no add-a-task row (found an input/form)")
+    if re.search(r"\bUpdated\b", html):
+        failures.append(f"{rel}: no 'Updated' timestamp line")
+    if re.search(r"<(video|audio|iframe|img)\b|\bplay(Btn|Button)\b", html, re.I):
+        failures.append(f"{rel}: routine records carry no media; no players or media placeholders")
+
+    if len(failures) == before:
+        verified.append(
+            "habit checker: self-contained, kit geometry inlined, header at 72/88 and centered, "
+            "rows in y 144-336, icon-only refresh, 5 s undo, no add row / Updated line / media"
+        )
 
 
 def main() -> int:
@@ -175,6 +285,9 @@ def main() -> int:
             if cls not in html and cls not in (APPS_DIR / "flow-state-tasks" / "app.js").read_text(encoding="utf-8"):
                 failures.append(f"tasks app no longer uses the kit role class .{cls}")
         verified.append("tasks app links charm-kit.css and uses kit role classes")
+
+    # --- 5. habit checker app (single self-contained Space file) -----
+    check_habit_checker(kit_vars)
 
     # --- report --------------------------------------------------------
     print("muse-charm-apps self-check")

@@ -4,13 +4,16 @@ Apps for the **Muse Charm** — the small, square, wearable Muse device —
 built as plain, shareable web code. No build step, no dependencies: open the
 HTML and it runs.
 
-The repo has three parts:
+The repo has four parts:
 
 - **`kit/`** — a shared layout kit that bakes the Charm's screen rules into
   CSS custom properties and classes, so every app built on it inherits the
   right sizes instead of re-learning them.
 - **`apps/flow-state-tasks/`** — a tasks app built on the kit: today's
   [Flow State](https://flowstate.shluv.com) tasks on your Charm.
+- **`apps/flow-state-habit-checker/`** — today's Flow State habits and
+  routines as one checklist, in a single self-contained HTML file that
+  can be published as a Space exactly as it is.
 - **`tools/check.py`** — a static self-check that fails if any text drops
   below the kit's minimum sizes or any calibrated screen constant drifts.
 
@@ -71,8 +74,9 @@ python3 tools/check.py
 ```
 
 Python 3, standard library only. It verifies the calibrated constants in
-`kit/charm-kit.css`, the type-token floors, and every font size declared in
-the kit and the apps, and prints a PASS/FAIL report. Run it before you
+`kit/charm-kit.css`, the type-token floors, every font size declared in
+the kit and the apps, and the habit checker's layout and feature rules,
+and prints a PASS/FAIL report. Run it before you
 ship anything; it must pass.
 
 ## Use the tasks app
@@ -112,6 +116,49 @@ Features: header with date, hero count of tasks left today, and an
 first (red), then today's timed tasks by time, then untimed, then future;
 tap a row to check it off; quick-add with an optional time; a Done view
 to un-check; prev/next paging with page dots and swipe.
+
+## Use the habit checker
+
+`apps/flow-state-habit-checker/index.html` is one file with no includes:
+the kit's geometry is copied into it, and `tools/check.py` fails if the
+copy ever drifts from `kit/charm-kit.css`.
+
+What it shows:
+
+- A centered hero count, **"7 of 25"**, with **"18 left"** under it in
+  Flow State lime. The header sits at the photo-calibrated top (y 72)
+  and side inset (88px), symmetric about x = 240, clear of the camera
+  band.
+- Two large rows per page (open first, then done, A to Z) inside the
+  full-width band y 144-336. Tap a row to check it off; tap a done row
+  to un-check it. Swipe or use the arrow buttons to page.
+- A 5-second **Undo** pill at the bottom after every tap.
+- An icon-only refresh button (an SVG circular arrow, no text).
+- No add row, no "Updated" line, no media. Flow State routine records
+  carry no video, so the app never shows a player or placeholder.
+
+Data: it reads `GET /habits/status` and `GET /routines/status` and writes
+`POST /habits/{id}/checkoff` or `POST /routines/{id}/checkoff` with
+`{ checked, date }` and a UUID `Idempotency-Key`. A habit check-off writes
+the same completion record the Flow State tracker reads.
+
+Colors: those payloads carry no color field (each record has `id`, `name`,
+`checked`, `streak`, `is_archived`). So the app uses Flow State's own
+palette: background `#070707`, text `#fafafa`, lime accent `#E5FF38`. A
+row shows its own color only if a future API response includes a valid
+hex `color`.
+
+Connection: the external API is meant for server-to-server calls and
+sends no CORS headers, so a plain browser fetch from a page is blocked.
+Give the app a `request(method, path, body, headers)` function that
+returns `{ status, data }`, either in the CONFIG block at the top of the
+script or as `window.CHARM_FLOWSTATE_CONFIG = { request }` set before
+it. A pasted `FLOWSTATE_API_KEY` works only where the runtime allows the
+cross-origin call. With neither, it runs in a clearly labeled DEMO mode
+and saves nothing.
+
+Add `?debug=1` to draw the device guides (safe box, header box, camera
+band, the x = 240 center line) and log any kit-rule break to the console.
 
 ## Make your own app from the kit
 
