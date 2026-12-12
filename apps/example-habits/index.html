@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Example Habits — Muse Charm</title>
+<!--
+  Example Habits: a starter habit/routine checker for the Muse Charm,
+  in ONE self-contained file (inline CSS + JS, no includes) — the
+  pattern to use when an app must be publishable exactly as it is.
+  The geometry tokens below are copied from kit/charm-kit.css;
+  tools/check.py verifies they still match.
+
+  It demonstrates the kit's three headline techniques:
+
+  1. SCALE COMPENSATION. The Charm host fit-scales the page by
+     visualViewport.scale (~0.49 measured), so everything renders at
+     about half size. The inline script reads the scale at runtime
+     and compensates through ONE root variable, --charm-comp
+     (clamp(1/scale, 1, 2.2)), applied as the stage transform.
+     Same mechanism as kit/charm-scale.js; see
+     docs/CHARM-REAL-DIMENSIONS.md. Force it for testing with
+     ?comp=2.04 in the URL.
+
+  2. DATA PIPELINE. Items carry an explicit displayOrder plus
+     isArchived / isPaused flags. The pipeline filters archived and
+     paused items OUT and sorts by displayOrder — order and
+     visibility come from the data, never from array position.
+
+  3. STEPS DETAIL. Items may carry an ordered steps list; the Steps
+     button opens a detail view that renders the steps in their
+     `order` sequence. (Media playback is app-specific and left out;
+     this is where a builder would plug it in.)
+
+  DATA: everything on screen is SAMPLE data (labeled on screen).
+  The loadItems() function at the marked spot is the only place data
+  enters; replace it with your own source. Check-offs are local-only
+  in this example.
+-->
+<style>
+  :root {
+    color-scheme: dark;
+
+    /* ---- geometry (same values as kit/charm-kit.css) ---- */
+    --stage: 480px;
+    --panel: 466px;
+    --radius: 144px;
+    --inset-safe: 48px;
+    --inset-header-x: 88px;
+    --header-top: 72px;
+    --camera-x-min: 176px;
+    --camera-x-max: 304px;
+    --camera-h: 64px;
+    --fullwidth-top: 144px;
+    --fullwidth-bottom: 336px;
+    --tap-min: 48px;
+
+    /* ---- type tokens (same values as kit/charm-kit.css) ---- */
+    --font-label: 14px;
+    --font-body: 17px;
+    --font-title: 21px;
+    --font-value: 28px;
+    --font-hero: 56px;
+
+    /* ---- scale compensation (maintained by the inline script) ---- */
+    --charm-comp: 1;
+
+    /* ---- a neutral sample palette ---- */
+    --bg: #070707;
+    --fg: #fafafa;
+    --accent: #d8f34e;
+    --on-accent: #10130a;
+    --surface: #111111;
+    --elevated: #1e1e1e;
+    --muted: #999999;
+    --warn: #ff7043;
+    --border: rgba(255, 255, 255, 0.10);
+    --ring: rgba(255, 255, 255, 0.30);
+    --track: rgba(255, 255, 255, 0.22);
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg);
+  }
+  body {
+    color: var(--fg);
+    font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: var(--font-body);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+  }
+
+  /* Fixed 480x480 stage, translate-centered. The scale() is the host
+     fit factor (--fit) times the compensation (--charm-comp). */
+  .charm-stage {
+    position: fixed; left: 50%; top: 50%;
+    width: var(--stage); height: var(--stage);
+    transform: translate(-50%, -50%) scale(calc(var(--fit, 1) * var(--charm-comp, 1)));
+    transform-origin: 50% 50%;
+  }
+  .charm-clip {
+    position: absolute; inset: 0;
+    border-radius: var(--radius);
+    overflow: hidden; background: var(--bg);
+  }
+
+  button {
+    font: inherit; color: inherit; margin: 0;
+    -webkit-appearance: none; appearance: none; cursor: pointer;
+  }
+  button:focus:not(:focus-visible) { outline: none; }
+
+  .t-hero  { font-size: var(--font-hero); font-weight: 700; line-height: 56px; font-variant-numeric: tabular-nums; }
+  .t-value { font-size: var(--font-value); font-weight: 600; line-height: 32px; }
+  .t-title { font-size: var(--font-title); font-weight: 600; line-height: 1.2; }
+  .t-label { font-size: var(--font-label); color: var(--muted); }
+
+  /* ---- header: small date left, refresh right, hero centered ---- */
+  .hdr {
+    position: absolute;
+    top: var(--header-top);
+    left: var(--inset-header-x);
+    right: var(--inset-header-x);
+    height: 100px;
+    text-align: center;
+  }
+  .hdr-row {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 48px;
+  }
+  .date-line { font-size: 15px; color: var(--muted); text-align: left; }
+  .icon-btn {
+    width: var(--tap-min); height: var(--tap-min); flex: none;
+    padding: 0; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--accent); display: grid; place-items: center;
+  }
+  .icon-btn:active { background: var(--elevated); }
+  #refreshBtn.spin svg { animation: spin 900ms linear infinite; }
+  .hero-row {
+    display: flex; justify-content: center; align-items: baseline;
+    gap: 12px; white-space: nowrap; margin-top: 2px;
+  }
+  .count-of { color: var(--muted); }
+  .sample-badge {
+    display: inline-block; margin-top: 6px; padding: 2px 12px;
+    border: 1px solid var(--warn); color: var(--warn);
+    border-radius: 999px; font-weight: 700; font-size: var(--font-label);
+  }
+
+  /* ---- rows: two per page, inside the full-width band ---- */
+  .list {
+    position: absolute;
+    top: 196px; height: 140px;
+    left: var(--inset-safe); right: var(--inset-safe);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .row {
+    height: 64px; width: 100%; flex: none;
+    display: flex; align-items: center; gap: 14px;
+    padding: 0 18px; border-radius: 20px;
+    border: 1px solid var(--border); background: var(--surface);
+    text-align: left;
+  }
+  .row:active { background: var(--elevated); }
+  .tick {
+    width: 44px; height: 44px; flex: none; border-radius: 50%;
+    border: 2px solid var(--ring); display: grid; place-items: center;
+    color: var(--on-accent);
+  }
+  .tick svg { opacity: 0; }
+  .row.done .tick { background: var(--accent); border-color: var(--accent); }
+  .row.done .tick svg { opacity: 1; }
+  .row-main { flex: 1; min-width: 0; }
+  .row-title {
+    font-size: 22px; font-weight: 600; line-height: 26px; color: var(--fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .row.done .row-title { color: var(--muted); }
+  .row-sub { display: flex; align-items: center; gap: 10px; margin-top: 3px; }
+  .streak-label { font-size: 14px; color: var(--muted); }
+  .dots { display: flex; gap: 5px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--track); }
+  .dot.on { background: var(--accent); }
+  .steps-btn {
+    flex: none; height: 48px; padding: 0 16px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--elevated);
+    font-size: var(--font-body); font-weight: 600;
+  }
+
+  .note {
+    height: 140px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px;
+    text-align: center; padding: 0 40px;
+  }
+
+  /* ---- bottom slot: pager, or the Undo pill ---- */
+  .bottom {
+    position: absolute; top: 356px; height: 48px;
+    left: var(--inset-header-x); right: var(--inset-header-x);
+    display: flex; justify-content: center; align-items: center; gap: 20px;
+  }
+  .icon-btn.ghost { visibility: hidden; }
+  .icon-btn:disabled { opacity: 0.3; }
+  .pill {
+    position: relative; height: 48px; max-width: 304px; min-width: 180px;
+    padding: 0 22px; border: none; border-radius: 999px;
+    background: var(--accent); color: var(--on-accent);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    overflow: hidden; white-space: nowrap;
+  }
+  .pill-word { font-size: 17px; font-weight: 700; flex: none; }
+  .pill-name {
+    font-size: 17px; font-weight: 500; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; opacity: 0.75;
+  }
+  .pill-bar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+    background: rgba(0, 0, 0, 0.35); transform-origin: left center;
+  }
+  .pill-bar.run { animation: drain var(--undo-ms, 5000ms) linear forwards; }
+
+  /* ---- steps detail view ---- */
+  .detail {
+    position: absolute; inset: 0; background: var(--bg);
+    display: flex; flex-direction: column;
+    padding: 84px var(--inset-safe) 28px;
+  }
+  .detail-title { text-align: center; }
+  .detail-list {
+    flex: 1; overflow: hidden; margin-top: 18px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .step-row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 16px; border-radius: 16px;
+    border: 1px solid var(--border); background: var(--surface);
+  }
+  .step-num {
+    width: 40px; height: 40px; flex: none; border-radius: 50%;
+    background: var(--elevated); display: grid; place-items: center;
+    font-size: var(--font-body); font-weight: 700;
+  }
+  .step-title { font-size: 19px; font-weight: 600; flex: 1; min-width: 0; }
+  .step-meta { font-size: 14px; color: var(--muted); }
+  .detail-actions { display: flex; justify-content: center; gap: 16px; margin-top: 16px; }
+  .big-btn {
+    height: 52px; padding: 0 30px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface);
+    font-size: var(--font-body); font-weight: 700;
+  }
+  .big-btn.accent { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+</style>
+</head>
+<body>
+<div class="charm-stage" id="stage">
+  <div class="charm-clip" id="clip">
+
+    <header class="hdr" id="hdr">
+      <div class="hdr-row">
+        <span class="date-line" id="dateLine">Today</span>
+        <button class="icon-btn" id="refreshBtn" type="button" aria-label="Refresh">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.49-6.01L20.5 8.5"/><path d="M20.5 3.5v5h-5"/></svg>
+        </button>
+      </div>
+      <div class="hero-row" aria-live="polite">
+        <span class="t-hero" id="doneCount">0</span>
+        <span class="t-value count-of">of</span>
+        <span class="t-hero" id="totalCount">0</span>
+      </div>
+      <span class="sample-badge">SAMPLE DATA</span>
+    </header>
+
+    <main class="list" id="list"></main>
+
+    <div class="bottom" id="controls">
+      <button class="icon-btn" id="prevBtn" type="button" aria-label="Previous page">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <button class="icon-btn" id="nextBtn" type="button" aria-label="Next page">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+
+    <div class="bottom" id="pillSlot" hidden>
+      <button class="pill" id="pill" type="button" aria-label="Undo last check-off">
+        <span class="pill-word" id="pillWord">Undo</span>
+        <span class="pill-name" id="pillName"></span>
+        <span class="pill-bar" id="pillBar"></span>
+      </button>
+    </div>
+
+    <div class="detail" id="detail" hidden>
+      <div class="t-title detail-title" id="detailTitle">Steps</div>
+      <div class="detail-list" id="detailList"></div>
+      <div class="detail-actions">
+        <button class="big-btn" id="detailBack" type="button">Back</button>
+        <button class="big-btn accent" id="detailDone" type="button">Check off</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ==================== SCALE COMPENSATION ============================
+   Same mechanism as kit/charm-scale.js, inlined so this file stays
+   self-contained: read visualViewport.scale, set --charm-comp to
+   clamp(1/scale, 1, 2.2) on the root, keep it fresh on resize.
+   ?comp=2.04 forces a factor for simulator verification. */
+
+function hostScale() {
+  if (window.visualViewport && window.visualViewport.scale) return window.visualViewport.scale;
+  if (window.screen && window.screen.width && window.innerWidth) return window.screen.width / window.innerWidth;
+  return 1;
+}
+function applyComp() {
+  var m = /[?&]comp=([0-9]*\.?[0-9]+)/.exec(window.location.search || "");
+  var f = m ? parseFloat(m[1]) : 1 / hostScale();
+  f = Math.min(2.2, Math.max(1, f || 1));
+  document.documentElement.style.setProperty("--charm-comp", String(f));
+}
+applyComp();
+if (window.visualViewport) window.visualViewport.addEventListener("resize", applyComp);
+window.addEventListener("resize", applyComp);
+
+/* ============================ SAMPLE DATA ===========================
+   Clearly sample items. Note the fields the pipeline uses:
+   displayOrder (sort), isArchived / isPaused (visibility), steps
+   (detail view, each with its own `order`). Two items below are
+   archived/paused on purpose — they must never render. */
+
+function sampleItems() {
+  return [
+    { id: "s1", kind: "routine", name: "Sample — Morning Mobility", displayOrder: 1,
+      checked: false, streak: 4, history: [true, true, false, true, true, true],
+      isArchived: false, isPaused: false,
+      steps: [
+        { order: 2, title: "Neck circles", seconds: 30 },
+        { order: 1, title: "Shoulder rolls", seconds: 30 },
+        { order: 3, title: "Standing fold", seconds: 45 }
+      ] },
+    { id: "s2", kind: "habit", name: "Sample — Drink water", displayOrder: 2,
+      checked: false, streak: 9, history: [true, true, true, true, true, true],
+      isArchived: false, isPaused: false, steps: null },
+    { id: "s3", kind: "habit", name: "Sample — Read 10 pages", displayOrder: 3,
+      checked: true, streak: 2, history: [false, true, false, true, false, true],
+      isArchived: false, isPaused: false, steps: null },
+    { id: "s4", kind: "routine", name: "Sample — Evening Stretch", displayOrder: 4,
+      checked: false, streak: 1, history: [false, false, true, false, false, true],
+      isArchived: false, isPaused: false,
+      steps: [
+        { order: 1, title: "Seated twist", seconds: 40 },
+        { order: 2, title: "Figure-four", seconds: 40 }
+      ] },
+    { id: "s5", kind: "habit", name: "Sample — Paused habit (hidden)", displayOrder: 5,
+      checked: false, streak: 0, history: [false, false, false, false, false, false],
+      isArchived: false, isPaused: true, steps: null },
+    { id: "s6", kind: "habit", name: "Sample — Archived habit (hidden)", displayOrder: 6,
+      checked: false, streak: 0, history: [false, false, false, false, false, false],
+      isArchived: true, isPaused: false, steps: null }
+  ];
+}
+
+/* ============================== STATE =============================== */
+
+const UNDO_MS = 5000;   // Undo pill stays 5 seconds after each check-off
+const PAGE_SIZE = 2;    // two large rows per page
+
+let items = [];
+let page = 0;
+let undoState = null;
+let pillTimer = null;
+let detailItem = null;
+
+const $ = (id) => document.getElementById(id);
+
+/* ========================== DATA PIPELINE ===========================
+   THE data entry point — replace sampleItems() with your own source.
+   Pipeline rules: archived and paused items are filtered out, the
+   rest sort by displayOrder; within the day view, open items come
+   before done ones (stable by displayOrder inside each group). */
+
+function loadItems() {
+  items = sampleItems()
+    .filter((i) => !i.isArchived && !i.isPaused)
+    .sort((a, b) => a.displayOrder - b.displayOrder);
+  page = 0;
+  render();
+}
+
+function ordered() {
+  return items.slice().sort((a, b) => {
+    if (a.checked !== b.checked) return a.checked ? 1 : -1;
+    return a.displayOrder - b.displayOrder;
+  });
+}
+
+/* ============================ RENDERING ============================= */
+
+const CHECK_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" });
+
+function render() {
+  $("dateLine").textContent = dateFmt.format(new Date());
+  const total = items.length;
+  const done = items.filter((i) => i.checked).length;
+  $("doneCount").textContent = String(done);
+  $("totalCount").textContent = String(total);
+
+  const list = $("list");
+  list.textContent = "";
+  const sorted = ordered();
+  const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  page = Math.min(Math.max(page, 0), pages - 1);
+
+  if (!sorted.length) {
+    const box = document.createElement("div");
+    box.className = "note";
+    const t = document.createElement("div");
+    t.className = "t-title";
+    t.textContent = "Nothing to show";
+    box.appendChild(t);
+    list.appendChild(box);
+  } else {
+    sorted.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
+      .forEach((item) => list.appendChild(rowFor(item)));
+  }
+
+  const paged = pages > 1;
+  $("prevBtn").classList.toggle("ghost", !paged);
+  $("nextBtn").classList.toggle("ghost", !paged);
+  $("prevBtn").disabled = !paged || page === 0;
+  $("nextBtn").disabled = !paged || page >= pages - 1;
+}
+
+function rowFor(item) {
+  const row = document.createElement("div");
+  row.className = "row" + (item.checked ? " done" : "");
+
+  const tick = document.createElement("button");
+  tick.type = "button";
+  tick.className = "tick";
+  tick.setAttribute("aria-label", (item.checked ? "Un-check " : "Check off ") + item.name);
+  tick.innerHTML = CHECK_SVG;
+  tick.addEventListener("click", () => onToggle(item));
+  row.appendChild(tick);
+
+  const main = document.createElement("div");
+  main.className = "row-main";
+  const title = document.createElement("div");
+  title.className = "row-title";
+  title.textContent = item.name;
+  main.appendChild(title);
+  const sub = document.createElement("div");
+  sub.className = "row-sub";
+  const streak = document.createElement("span");
+  streak.className = "streak-label";
+  streak.textContent = item.streak > 0 ? ("Streak " + item.streak) : "No streak yet";
+  sub.appendChild(streak);
+  const dots = document.createElement("span");
+  dots.className = "dots";
+  (item.history || []).concat([item.checked]).forEach((d) => {
+    const dot = document.createElement("span");
+    dot.className = "dot" + (d ? " on" : "");
+    dots.appendChild(dot);
+  });
+  sub.appendChild(dots);
+  main.appendChild(sub);
+  row.appendChild(main);
+
+  if (item.steps && item.steps.length) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "steps-btn";
+    btn.textContent = "Steps";
+    btn.addEventListener("click", () => openDetail(item));
+    row.appendChild(btn);
+  }
+  return row;
+}
+
+/* ============================= ACTIONS ============================== */
+
+function onToggle(item) {
+  const before = item.checked;
+  item.checked = !before;
+  render();
+  undoState = { item: item, prevChecked: before };
+  showPill(item.name);
+  /* A real app would persist the check-off here (and queue a clear
+     on undo). This example keeps everything local. */
+}
+
+function showPill(name) {
+  clearTimeout(pillTimer);
+  $("pillName").textContent = name;
+  const bar = $("pillBar");
+  bar.classList.remove("run");
+  void bar.offsetWidth;
+  bar.style.setProperty("--undo-ms", UNDO_MS + "ms");
+  bar.classList.add("run");
+  $("controls").hidden = true;
+  $("pillSlot").hidden = false;
+  pillTimer = setTimeout(hidePill, UNDO_MS);
+}
+
+function hidePill() {
+  clearTimeout(pillTimer);
+  undoState = null;
+  $("pillSlot").hidden = true;
+  $("controls").hidden = false;
+}
+
+function openDetail(item) {
+  detailItem = item;
+  $("detailTitle").textContent = item.name.replace("Sample — ", "");
+  const list = $("detailList");
+  list.textContent = "";
+  /* Steps render in their `order` sequence, whatever order the
+     source delivered them in. */
+  item.steps.slice().sort((a, b) => a.order - b.order).forEach((s, idx) => {
+    const row = document.createElement("div");
+    row.className = "step-row";
+    const num = document.createElement("span");
+    num.className = "step-num";
+    num.textContent = String(idx + 1);
+    const title = document.createElement("span");
+    title.className = "step-title";
+    title.textContent = s.title;
+    const meta = document.createElement("span");
+    meta.className = "step-meta";
+    meta.textContent = s.seconds ? (s.seconds + "s") : "";
+    row.appendChild(num);
+    row.appendChild(title);
+    row.appendChild(meta);
+    list.appendChild(row);
+  });
+  $("detail").hidden = false;
+}
+
+function closeDetail() {
+  detailItem = null;
+  $("detail").hidden = true;
+}
+
+/* ============================== WIRING ============================== */
+
+$("refreshBtn").addEventListener("click", () => {
+  $("refreshBtn").classList.add("spin");
+  hidePill();
+  loadItems();
+  setTimeout(() => $("refreshBtn").classList.remove("spin"), 400);
+});
+$("prevBtn").addEventListener("click", () => { page--; render(); });
+$("nextBtn").addEventListener("click", () => { page++; render(); });
+$("pill").addEventListener("click", () => {
+  if (!undoState) return;
+  undoState.item.checked = undoState.prevChecked;
+  hidePill();
+  render();
+});
+$("detailBack").addEventListener("click", closeDetail);
+$("detailDone").addEventListener("click", () => {
+  if (detailItem && !detailItem.checked) onToggle(detailItem);
+  closeDetail();
+});
+
+function fit() {
+  const s = Math.min(window.innerWidth, window.innerHeight) / 480;
+  $("stage").style.setProperty("--fit", s > 0 ? String(s) : "1");
+}
+window.addEventListener("resize", fit);
+fit();
+loadItems();
+</script>
+</body>
+</html>
