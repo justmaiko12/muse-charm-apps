@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
+import { checkHost } from './check-host.mjs';
 import { chromium } from 'playwright-chromium';
 
 const { pages, constants } = JSON.parse(readFileSync(0, 'utf8'));
@@ -52,14 +53,15 @@ function inspect({ constants, factor, kitCss, kitJs }) {
       !near(bounds.left + bounds.width / 2, innerWidth / 2) ||
       !near(bounds.top + bounds.height / 2, innerHeight / 2)) {
     fail('stage must be centered, 480 x 480 and transformed by the active factor');
-    return [...errors]; // Geometry below uses this transform to recover stage coordinates.
+    return [...errors]; // Geometry below uses this transform to check the visible host coordinates.
   }
   const box = rect(clip);
-  if (['width', 'height', 'top', 'left'].some(key => !near(box[key], bounds[key])) ||
+  if (!near(box.width, size) || !near(box.height, size) ||
+      !near(box.left + size / 2, innerWidth / 2) || !near(box.top + size / 2, innerHeight / 2) ||
       !['overflowX', 'overflowY'].every(key => style(clip)[key] === 'hidden') ||
       !['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every(corner =>
-        style(clip)['border' + corner + 'Radius'] === constants['--radius'] + 'px')) {
-    fail('clip must fill the stage and retain its rounded mask');
+        near(parseFloat(style(clip)['border' + corner + 'Radius']) * factor, constants['--radius']))) {
+    fail('clip must fit the host and retain its rounded mask');
   }
   const elements = [stage, clip, ...clip.querySelectorAll('*')];
   for (const el of elements) {
@@ -68,16 +70,16 @@ function inspect({ constants, factor, kitCss, kitJs }) {
       if (css.getPropertyValue(token).trim() !== expected + 'px') fail(token + ' must be ' + expected + 'px');
     }
     if (el.matches('.charm-safe') && [css.paddingLeft, css.paddingRight].some(
-      value => parseFloat(value) < constants['--inset-safe'])) fail('.charm-safe lost its 48px inset');
+      value => parseFloat(value) * factor < constants['--inset-safe'] - 0.05)) fail('.charm-safe lost its 48px inset');
   }
   const headers = [...clip.querySelectorAll('header, .charm-header, [role="banner"]')];
   for (const header of headers) {
     const h = rect(header);
     if (!h.width) continue; // No layout box while hidden.
     const css = style(header);
-    const left = (h.left - box.left) / factor + parseFloat(css.paddingLeft);
-    const right = (box.right - h.right) / factor + parseFloat(css.paddingRight);
-    const top = (h.top - box.top) / factor + parseFloat(css.paddingTop);
+    const left = h.left - box.left + parseFloat(css.paddingLeft) * factor;
+    const right = box.right - h.right + parseFloat(css.paddingRight) * factor;
+    const top = h.top - box.top + parseFloat(css.paddingTop) * factor;
     if (!near(left, constants['--inset-header-x']) || !near(right, constants['--inset-header-x']) ||
         !near(top, constants['--header-top'])) fail('header content must start at y=72 with symmetric 88px insets');
   }
@@ -110,13 +112,13 @@ function inspect({ constants, factor, kitCss, kitJs }) {
         }
       }
       if (right <= left || bottom <= top) continue;
-      const x0 = (left - box.left) / factor, x1 = (right - box.left) / factor;
-      const y0 = (top - box.top) / factor, y1 = (bottom - box.top) / factor;
+      const x0 = left - box.left, x1 = right - box.left;
+      const y0 = top - box.top, y1 = bottom - box.top;
       const safe = constants['--inset-safe'];
       const inBand = y0 >= constants['--fullwidth-top'] && y1 <= constants['--fullwidth-bottom'];
       const xInset = inBand ? 0 : safe;
       if (x0 < xInset - 0.1 || x1 > size - xInset + 0.1 || y0 < safe - 0.1 || y1 > size - safe + 0.1) {
-        fail(el.tagName + ' ' + el.className + ' escapes the safe region');
+        fail(el.tagName + ' ' + el.className + ' escapes the safe region at ' + [x0, y0, x1, y1].map(n => n.toFixed(1)).join(', ') + ' (factor ' + factor.toFixed(2) + ')');
       }
       if (x1 > constants['--camera-x-min'] && x0 < constants['--camera-x-max'] && y0 < constants['--camera-h']) {
         fail(el.tagName + ' enters camera keep-clear band');
@@ -138,7 +140,7 @@ try {
     const failures = new Set();
     page.on('pageerror', error => failures.add(error.message));
     // Serve only repository app assets, without a listening server or live data sources.
-    await page.route('**/*', async route => {
+    const serveAssets = async route => {
       const url = new URL(route.request().url());
       const path = resolve('.' + decodeURIComponent(url.pathname));
       const allowed = ['apps', 'kit', 'templates'].some(dir => path.startsWith(resolve(dir) + sep));
@@ -149,7 +151,8 @@ try {
         failures.add('missing asset ' + url.pathname);
         await route.abort();
       }
-    });
+    };
+    await page.route('**/*', serveAssets);
     await page.addInitScript(() => {
       Object.defineProperty(visualViewport, 'scale', { configurable: true, value: location.search ? 1 : 0.49 });
     });
@@ -157,6 +160,9 @@ try {
       for (const message of await page.evaluate(inspect, { constants, factor, kitCss, kitJs })) failures.add(message);
     }
     try {
+      for (const error of await checkHost(browser, origin + '/' + entry, serveAssets, constants)) {
+        failures.add('no hash, host scale ~0.49: ' + error);
+      }
       await page.goto(origin + '/' + entry);
       await measure(1 / 0.49);
       for (const scale of [1, 0.8, 1.25, 0.25]) {
@@ -177,7 +183,7 @@ try {
       for (const message of failures) console.error('  FAIL ' + entry + ': ' + message);
       process.exitCode = 1;
     } else {
-      console.log('  ok   ' + entry + ': measured host, resize clamps and ?comp=2.04');
+      console.log('  ok   ' + entry + ': no hash at native host scale ~0.49, resize clamps and ?comp=2.04');
     }
   }
 } finally {

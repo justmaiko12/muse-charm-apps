@@ -104,7 +104,12 @@ body {
 .charm-clip {
   position: absolute;
   inset: 0;
-  border-radius: var(--radius);
+  /* Keep the mask fixed to the host while text and controls stay compensated. */
+  width: calc(var(--stage) / var(--charm-comp));
+  height: calc(var(--stage) / var(--charm-comp));
+  margin: auto;
+  container-type: inline-size;
+  border-radius: calc(var(--radius) / var(--charm-comp));
   overflow: hidden;
   background: var(--bg);
   display: flex;
@@ -113,17 +118,17 @@ body {
 
 /* General safe area (demo-repo box). Use for non-header content. */
 .charm-safe {
-  padding-left: var(--inset-safe);
-  padding-right: var(--inset-safe);
+  padding-left: calc(var(--inset-safe) / var(--charm-comp));
+  padding-right: calc(var(--inset-safe) / var(--charm-comp));
 }
 
 /* Header block: uses the PHOTO-CALIBRATED insets. Content placed with
    the demo 48px box (or even 56px) clips in the top corners on the
    real device — do not "simplify" this back. */
 .charm-header {
-  padding-top: var(--header-top);
-  padding-left: var(--inset-header-x);
-  padding-right: var(--inset-header-x);
+  padding-top: calc(var(--header-top) / var(--charm-comp));
+  padding-left: calc(var(--inset-header-x) / var(--charm-comp));
+  padding-right: calc(var(--inset-header-x) / var(--charm-comp));
 }
 
 /* ---- type roles: the only text sizes an app should use ---- */
